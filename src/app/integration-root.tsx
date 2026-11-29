@@ -6,6 +6,8 @@ import { createIdentityApi, identityError, sessionExpired, type Identity } from 
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
 import NotificationsPanel from './notifications-panel'
+import { Dashboard } from '@/features/dashboard/dashboard'
+import { createIntegrationSources } from './integration-sources'
 
 export default function IntegrationRoot() {
   const [client, setClient] = useState(createBffClient)
@@ -35,6 +37,11 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
   const [frequency, setFrequency] = useState('3')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [view, setView] = useState<'finanzas' | 'cuenta'>('finanzas')
+  const [signedInAt] = useState(() => new Date().toISOString())
+  const accountId = account?.profile.id
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- se recrea solo al cambiar de usuario
+  const sources = useMemo(() => account ? createIntegrationSources(client, account) : null, [client, accountId])
   const accept = useCallback((value: Identity | null) => {
     setAccount(value)
     if (value) { setName(value.profile.displayName); setZone(value.preferences.timeZone); setMaximum(value.preferences.microExpenseMaximumAmount); setFrequency(String(value.preferences.microExpenseMinimumCount)) }
@@ -59,6 +66,14 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
       if (mode === 'register') { await api.register(email, password, name); setMode('login'); setNotice('Cuenta creada. Inicia sesión para continuar.') }
       else accept(await api.login(email, password))
     })
+  }
+  if (account && sources && view === 'finanzas' && !loading) {
+    return <>
+      <nav aria-label="Secciones de la cuenta" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-4 py-2">
+        <Button variant="ghost" onClick={() => setView('cuenta')}>Mi cuenta y avisos</Button>
+      </nav>
+      <Dashboard session={{ provider: 'demo', signedInAt }} sources={sources} onLogout={() => { void perform(async () => { await api.logout(); await onClose() }) }} />
+    </>
   }
   return <main className="mx-auto flex min-h-svh w-full max-w-4xl flex-col justify-center gap-5 px-4 py-10" aria-labelledby="identity-title">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -94,7 +109,7 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
         </form>
       </section>
       <NotificationsPanel client={client} timeZone={account.preferences.timeZone} onExpired={onClose} />
-      <p className="text-sm text-muted-foreground md:col-span-2">Las funciones financieras se incorporarán al conectar sus servicios.</p>
+      <div className="md:col-span-2"><Button onClick={() => setView('finanzas')}>Ir a mis finanzas</Button></div>
     </div>}
   </main>
 }

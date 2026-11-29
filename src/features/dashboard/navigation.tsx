@@ -42,6 +42,9 @@ export type AppNotification = { id: string; title: string; detail: string; secti
 
 type NavigationProps = { active: NavigationItem; onNavigate: (item: NavigationItem) => void }
 
+// En modo integración los datos vienen de los servicios reales.
+const dataSourceLabel = import.meta.env.VITE_DATA_MODE === 'integration' ? 'Datos sincronizados' : 'Datos de demostración'
+
 function SidebarContent({ active, onNavigate, compact = false }: NavigationProps & { compact?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-secondary">
@@ -75,7 +78,7 @@ function SidebarContent({ active, onNavigate, compact = false }: NavigationProps
         ))}
       </nav>
       <div className="shrink-0 border-t border-border px-5 py-4 text-xs font-medium text-muted-foreground">
-        <span className="flex items-center gap-2"><CircleDollarSign className="size-4 shrink-0" aria-hidden="true" /><span className={compact ? 'sr-only' : undefined}>Datos de demostración</span></span>
+        <span className="flex items-center gap-2"><CircleDollarSign className="size-4 shrink-0" aria-hidden="true" /><span className={compact ? 'sr-only' : undefined}>{dataSourceLabel}</span></span>
       </div>
     </div>
   )
