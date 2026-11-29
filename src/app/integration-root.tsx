@@ -5,6 +5,7 @@ import { closeBffSession, createBffClient } from './bff-client'
 import { createIdentityApi, identityError, sessionExpired, type Identity } from './auth-api'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
+import NotificationsPanel from './notifications-panel'
 
 export default function IntegrationRoot() {
   const [client, setClient] = useState(createBffClient)
@@ -92,6 +93,7 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
           <Button type="submit" disabled={busy}>Guardar preferencias</Button>
         </form>
       </section>
+      <NotificationsPanel client={client} timeZone={account.preferences.timeZone} onExpired={onClose} />
       <p className="text-sm text-muted-foreground md:col-span-2">Las funciones financieras se incorporarán al conectar sus servicios.</p>
     </div>}
   </main>

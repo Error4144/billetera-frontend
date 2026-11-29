@@ -1,8 +1,13 @@
-# Entrega al equipo: frontend e identidad
+# Entrega al equipo: frontend, identidad y Notificaciones
 
-Estado del 26 de noviembre de 2026. El modo integration pasó de una pantalla de
+Actualizado el 29 de noviembre de 2026. El modo integration pasó de una pantalla de
 espera del BFF a un flujo de identidad real: registro, login, perfil, preferencias
 y logout. El modo demo conserva las pantallas financieras originales en memoria.
+
+Se añadió Notificaciones mediante GraphQL: bandeja paginada, contador exacto,
+filtro de no leídas, primera lectura y edición de tres reglas. No se generan
+avisos en el navegador. Una cuenta nueva muestra su bandeja vacía hasta recibir
+datos; para demostración se pueden cargar JSON explícitos desde el servicio.
 
 ## Qué puede probarse
 
@@ -22,6 +27,8 @@ mínimo de Usuarios; no equivale a todas las opciones de Configuración de la de
 | --- | --- |
 | [integration-root.tsx](../src/app/integration-root.tsx) | Formularios, estados de carga/error y sesión autenticada. |
 | [auth-api.ts](../src/app/auth-api.ts) | Operaciones Apollo tipadas de identidad, perfil y preferencias. |
+| [notifications-api.ts](../src/app/notifications-api.ts) | Cinco operaciones GraphQL tipadas, sin caché de datos privados. |
+| [notifications-panel.tsx](../src/app/notifications-panel.tsx) | Bandeja, filtro, paginación, contador, reglas y estados de carga/error. |
 | [bff-client.ts](../src/app/bff-client.ts) | /graphql del mismo origen, cookies y cabecera exigida por BFF; limpieza de caché. |
 | [nginx.integration.conf](../nginx.integration.conf) | Proxy de /graphql al BFF y archivos de la SPA. |
 | [Dockerfile](../Dockerfile) | Selecciona modo y configuración Nginx durante la compilación. |
@@ -39,7 +46,7 @@ puede volver a consultar los datos antes de reintentar una edición.
 ## Ejecución y modos
 
 La [guía conjunta del BFF](../../billetera-bff-graphql/docs/INTEGRACION_LOCAL.md)
-explica el entorno de tres clones hermanos. Solo npm run dev no levanta backend
+explica el entorno de cuatro clones hermanos. Solo npm run dev no levanta backend
 ni crea el proxy de Nginx. Para el flujo real, usar el Compose indicado en esa guía.
 
 VITE_DATA_MODE se fija al construir: demo es el valor por defecto e integration
@@ -65,9 +72,15 @@ el flujo real en Edge, incluyendo credenciales incorrectas, edición persistida,
 recarga, cookie HttpOnly y logout. Se revisaron escritorio y móvil sin desbordes.
 Esto no equivale a haber ejecutado toda la suite E2E financiera ni GitHub Actions.
 
+También pasó scripts/integration/test-notifications.mjs del BFF: bandeja, filtro,
+primera lectura, reglas persistidas al recargar y cambio entre dos cuentas sin
+mezclar datos. Se revisaron capturas a 1440 y 390 píxeles, sin desborde horizontal.
+La carga de ejemplos sigue siendo manual; Kafka y Transacciones no participaron.
+
 - Integrar los módulos financieros cuando estén listos Transacciones y sus contratos.
   Actualmente no aparecen como datos reales de la cuenta autenticada.
-- Conectar avisos a Notificaciones. Los avisos de la demo no son notificaciones persistidas.
+- Conectar Kafka/Transacciones a Notificaciones. La bandeja real ya consulta su
+  PostgreSQL; los avisos de la demo financiera siguen separados.
 - Consentimiento IA pendiente: implementarlo con Usuarios/BFF al conectar el asistente;
   el consentimiento de la demo solo vive en memoria y no cubre esa integración.
 - Preferencias visuales sincronizadas, campos avanzados de Configuración y funciones
