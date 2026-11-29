@@ -15,7 +15,7 @@ function description(item: NotificationItem) {
 export default function NotificationsPanel({ client, timeZone, onExpired }: { client: ApolloClient; timeZone: string; onExpired: () => Promise<void> }) {
   const api = useMemo(() => createNotificationsApi(client), [client])
   const [page, setPage] = useState<NotificationPage>({ items: [], nextCursor: null })
-  const [unread, setUnread] = useState('0')
+  const [unread, setUnread] = useState<string | null>(null)
   const [rules, setRules] = useState<NotificationRule[]>([])
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -48,7 +48,7 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
   }
   return <section className="panel space-y-5 p-5 sm:p-6 md:col-span-2" aria-labelledby="notifications-title">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 id="notifications-title" className="text-lg font-bold">Notificaciones</h2><p className="text-sm text-muted-foreground" aria-live="polite">Sin leer: {unread}</p></div>
+      <div><h2 id="notifications-title" className="text-lg font-bold">Notificaciones</h2>{unread !== null && <p className="text-sm text-muted-foreground" aria-live="polite">Sin leer: {unread}</p>}</div>
       <Button variant="outline" disabled={busy} onClick={() => { setNotice(''); void reload() }}>Actualizar notificaciones</Button>
     </header>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unreadOnly} disabled={busy} onChange={event => { setUnreadOnly(event.target.checked); setNotice('') }} />Solo no leídas</label>

@@ -16,7 +16,7 @@ export function setRegionalFormats(money: typeof displayMoney, dates: typeof dis
   displayDates = dates
 }
 
-export function formatMoney(amount: number, hidden = false) {
+export function formatMoney(amount: number | bigint, hidden = false) {
   return hidden ? '$••••••' : (displayMoney === 'code' ? pesosCode : pesos).format(amount)
 }
 

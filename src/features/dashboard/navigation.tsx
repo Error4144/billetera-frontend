@@ -3,6 +3,7 @@ import {
   Activity, ArrowLeftRight, Bell, CalendarDays, ChartNoAxesCombined, CircleDollarSign,
   Coffee, LayoutGrid, Menu, PiggyBank, Plus, Settings, Sparkles, Wallet,
 } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select } from '@/components/ui/field'
@@ -42,7 +43,14 @@ export type AppNotification = { id: string; title: string; detail: string; secti
 
 type NavigationProps = { active: NavigationItem; onNavigate: (item: NavigationItem) => void }
 
-function SidebarContent({ active, onNavigate, compact = false }: NavigationProps & { compact?: boolean }) {
+type SidebarProps<Item extends string> = {
+  active: Item | null
+  onNavigate: (item: Item) => void
+  groups: readonly { title: string; items: readonly { id: Item; label: string; icon: LucideIcon }[] }[]
+  demo?: boolean
+}
+
+function SidebarContent<Item extends string>({ active, onNavigate, groups, demo, compact = false }: SidebarProps<Item> & { compact?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-secondary">
       <div className={cn('flex h-[73px] shrink-0 items-center gap-3 border-b border-border px-5', compact && 'justify-center px-0')}>
@@ -52,7 +60,7 @@ function SidebarContent({ active, onNavigate, compact = false }: NavigationProps
         <span className={cn('font-display text-lg font-extrabold tracking-[-0.035em]', compact && 'sr-only')}>Billetera Virtual</span>
       </div>
       <nav aria-label="Navegación principal" className={cn('flex-1 space-y-6 overflow-auto px-3 py-6', compact && 'space-y-4 px-2')}>
-        {navigation.map(group => (
+        {groups.map(group => (
           <div key={group.title}>
             <p className={cn('mb-2 px-3 text-[11px] font-bold tracking-[0.11em] text-muted-foreground uppercase', compact && 'sr-only')}>{group.title}</p>
             <ul className="space-y-1">
@@ -60,7 +68,7 @@ function SidebarContent({ active, onNavigate, compact = false }: NavigationProps
                 <li key={id}>
                   <Button
                     variant="ghost"
-                    aria-current={active === id ? (id in pageTitles ? 'page' : 'location') : undefined}
+                    aria-current={active === id ? 'page' : undefined}
                     onClick={() => onNavigate(id)}
                     title={compact ? label : undefined}
                     className={cn('h-10 w-full justify-start gap-3 px-3 font-medium', compact && 'justify-center px-0', active === id && 'bg-primary/13 font-semibold text-emerald-300 hover:bg-primary/17 hover:text-emerald-200')}
@@ -74,18 +82,22 @@ function SidebarContent({ active, onNavigate, compact = false }: NavigationProps
           </div>
         ))}
       </nav>
-      <div className="shrink-0 border-t border-border px-5 py-4 text-xs font-medium text-muted-foreground">
+      {demo && <div className="shrink-0 border-t border-border px-5 py-4 text-xs font-medium text-muted-foreground">
         <span className="flex items-center gap-2"><CircleDollarSign className="size-4 shrink-0" aria-hidden="true" /><span className={compact ? 'sr-only' : undefined}>Datos de demostración</span></span>
-      </div>
+      </div>}
     </div>
   )
 }
 
-export function Sidebar(props: NavigationProps & { compact?: boolean }) {
+export function NavigationSidebar<Item extends string>(props: SidebarProps<Item> & { compact?: boolean }) {
   return <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-width)] border-r border-border lg:block"><SidebarContent {...props} /></aside>
 }
 
-function MobileNavigation({ active, onNavigate }: NavigationProps) {
+export function Sidebar(props: NavigationProps & { compact?: boolean }) {
+  return <NavigationSidebar {...props} groups={navigation} demo />
+}
+
+export function MobileNavigation<Item extends string>({ active, onNavigate, groups, demo }: SidebarProps<Item>) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -96,7 +108,7 @@ function MobileNavigation({ active, onNavigate }: NavigationProps) {
       <DialogContent className="h-dvh max-h-none w-[min(85vw,19rem)] rounded-none border-y-0 border-l-0 p-0 sm:p-0" style={{ translate: 'none', top: 0, left: 0 }}>
         <DialogTitle className="sr-only">Menú de Billetera Virtual</DialogTitle>
         <DialogDescription className="sr-only">Accesos a las secciones del dashboard</DialogDescription>
-        <SidebarContent active={active} onNavigate={item => { setOpen(false); onNavigate(item) }} />
+        <SidebarContent active={active} groups={groups} demo={demo} onNavigate={item => { setOpen(false); onNavigate(item) }} />
       </DialogContent>
     </Dialog>
   )
@@ -167,7 +179,7 @@ export function Header({ active, onNavigate, period, onPeriod, onRegister, page,
     <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-md">
       <div className="mx-auto flex h-[73px] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-7 2xl:px-9">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <MobileNavigation active={active} onNavigate={onNavigate} />
+          <MobileNavigation active={active} onNavigate={onNavigate} groups={navigation} demo />
           <span className="truncate font-display text-base font-extrabold tracking-[-0.02em] sm:text-lg">{pageTitles[page]}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">

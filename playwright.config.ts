@@ -1,19 +1,27 @@
 import { defineConfig } from '@playwright/test'
 
-const port = 4174
-const baseURL = `http://127.0.0.1:${port}`
+const integrationTests = /integration-mvp\.spec\.ts$/
+const servers = [
+  { mode: 'demo', port: 4174 },
+  { mode: 'integration', port: 4175 },
+] as const
+const address = (port: number) => `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './tests',
   workers: 1,
   use: {
-    baseURL,
     channel: process.env.PLAYWRIGHT_CHANNEL,
     viewport: { width: 1440, height: 960 },
     contextOptions: { reducedMotion: 'reduce' },
   },
-  webServer: {
+  projects: [
+    { name: 'demo', testIgnore: integrationTests, use: { baseURL: address(servers[0].port) } },
+    { name: 'integration', testMatch: integrationTests, use: { baseURL: address(servers[1].port) } },
+  ],
+  webServer: servers.map(({ mode, port }) => ({
     command: `node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port} --strictPort`,
-    url: baseURL,
-  },
+    env: { VITE_DATA_MODE: mode },
+    url: address(port),
+  })),
 })

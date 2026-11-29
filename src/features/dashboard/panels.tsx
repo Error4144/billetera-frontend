@@ -1,10 +1,10 @@
 import { useCategoryName } from '@/features/categories/category-context'
 import {
   Activity, ArrowDownLeft, ArrowDownRight, ArrowUpRight, CalendarClock, ChartNoAxesCombined,
-  Coffee, CreditCard, PiggyBank, Sparkles, TrendingDown, TrendingUp, Wallet,
+  Coffee, CreditCard, PiggyBank, Sparkles, Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn, formatMoney } from '@/lib/utils'
+import { formatMoney } from '@/lib/utils'
 import type { HealthDataState } from '@/features/health/health-data'
 import { changeText, FinancialHealthGauge, healthRange, qualityLabels } from '@/features/health/health-overview'
 import { BudgetProgress, BudgetStatusBadge, percentageLabel } from '@/features/budgets/budget-cards'
@@ -13,6 +13,7 @@ import type { FinancialCommitment } from '@/features/commitments/commitment-mode
 import { GoalProgress, progressLabel } from '@/features/savings/savings-cards'
 import type { Period } from './model'
 import type { DashboardBudget, DashboardSnapshot } from './use-dashboard'
+import { SummaryCard } from './summary-card'
 
 const percentFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 })
 
@@ -26,28 +27,7 @@ export function SummaryCards({ snapshot, hidden, horizon }: { snapshot: Dashboar
 
   return (
     <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Saldos del dashboard">
-      {cards.map(({ title, amount, change, comparison, icon: Icon, color, invert }) => {
-        const favorable = change !== null && (invert ? change < 0 : change > 0)
-        const Trend = change !== null && change < 0 ? TrendingDown : TrendingUp
-        const trendColor = change === 0 ? 'bg-accent text-muted-foreground' : favorable ? 'bg-primary/12 text-emerald-300' : 'bg-danger/10 text-red-300'
-        return (
-          <article className="panel p-4 sm:p-[18px]" key={title}>
-            <div className="flex items-center gap-2.5">
-              <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', color)}><Icon className="size-[17px]" aria-hidden="true" /></span>
-              <h2 className="text-[13px] leading-tight font-semibold text-muted-foreground">{title}</h2>
-            </div>
-            <p className={cn('money mt-3 leading-tight wrap-anywhere', Math.abs(amount) >= 1_000_000_000 ? 'text-lg' : 'text-[clamp(1.375rem,2.1vw,1.875rem)]')} aria-label={hidden ? 'Monto oculto' : undefined}>{formatMoney(amount, hidden)}</p>
-            <div className="mt-2.5 flex min-h-[21px] flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-              {change !== null && (
-                <span className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold tabular-nums', trendColor)}>
-                  <Trend className="size-3" aria-hidden="true" />{change > 0 ? '+' : ''}{percentFormat.format(change)}%
-                </span>
-              )}
-              <span>{comparison}</span>
-            </div>
-          </article>
-        )
-      })}
+      {cards.map(card => <SummaryCard key={card.title} {...card} hidden={hidden} />)}
     </section>
   )
 }

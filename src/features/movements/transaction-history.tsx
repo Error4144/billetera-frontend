@@ -78,11 +78,11 @@ function TransactionAccounts({ item, accounts }: { item: Movement; accounts: Acc
     : <span>{accountLabel(accounts, item.accountId)}</span>
 }
 
-type HistoryRowsProps = { items: Movement[]; accounts: Account[]; detected: ReadonlySet<string>; hidden: boolean; onAction?: TransactionActionHandler }
+type HistoryRowsProps = { items: Movement[]; accounts: Account[]; detected: ReadonlySet<string>; hidden: boolean; onAction?: TransactionActionHandler; showClassification?: boolean }
 
 const displayDate = (date: string) => formatDate(date, { day: 'numeric', month: 'short', year: 'numeric' })
 
-function TransactionTable({ items, accounts, detected, hidden, onAction }: HistoryRowsProps) {
+function TransactionTable({ items, accounts, detected, hidden, onAction, showClassification = true }: HistoryRowsProps) {
   const catalog = useCategoryCatalog()
   return (
     <div className="hidden overflow-x-auto lg:block">
@@ -91,7 +91,8 @@ function TransactionTable({ items, accounts, detected, hidden, onAction }: Histo
         <thead className="border-b border-border bg-secondary/55 text-xs font-semibold text-muted-foreground">
           <tr>
             <th scope="col" className="w-14 py-3 pl-5"><span className="sr-only">Icono</span></th>
-            {['Descripción', 'Tipo', 'Categoría', 'Cuenta', 'Fecha', 'Monto', 'Clasificación'].map(label => <th scope="col" key={label} className={cn('px-2 py-3', label === 'Monto' && 'text-right')}>{label}</th>)}
+            {['Descripción', 'Tipo', 'Categoría', 'Cuenta', 'Fecha', 'Monto'].map(label => <th scope="col" key={label} className={cn('px-2 py-3', label === 'Monto' && 'text-right')}>{label}</th>)}
+            {showClassification && <th scope="col" className="px-2 py-3">Clasificación</th>}
             {onAction && <th scope="col" className="w-13 py-3 pr-4"><span className="sr-only">Acciones</span></th>}
           </tr>
         </thead>
@@ -105,7 +106,7 @@ function TransactionTable({ items, accounts, detected, hidden, onAction }: Histo
               <td className="max-w-42 px-2 py-2.5 text-muted-foreground"><TransactionAccounts item={item} accounts={accounts} /></td>
               <td className="px-2 py-2.5 text-muted-foreground"><time dateTime={item.date}>{displayDate(item.date)}</time></td>
               <td className="px-2 py-2.5 text-right"><TransactionAmount item={item} hidden={hidden} /></td>
-              <td className="max-w-37 px-2 py-2.5">{item.type === 'gasto' ? <MicroExpenseBadge status={classificationOf(item, detected)} /> : <span className="text-muted-foreground">—</span>}</td>
+              {showClassification && <td className="max-w-37 px-2 py-2.5">{item.type === 'gasto' ? <MicroExpenseBadge status={classificationOf(item, detected)} /> : <span className="text-muted-foreground">—</span>}</td>}
               {onAction && <td className="py-2.5 pr-3 text-right"><TransactionActions item={item} onAction={onAction} /></td>}
             </tr>
           ))}
@@ -115,12 +116,12 @@ function TransactionTable({ items, accounts, detected, hidden, onAction }: Histo
   )
 }
 
-function TransactionCards({ items, accounts, detected, hidden, onAction }: HistoryRowsProps) {
+function TransactionCards({ items, accounts, detected, hidden, onAction, showClassification = true }: HistoryRowsProps) {
   const catalog = useCategoryCatalog()
   return (
     <ul className="space-y-2.5 px-3 py-3 lg:hidden" aria-label="Movimientos del historial">
       {items.map(item => {
-        const classification = classificationOf(item, detected)
+        const classification = showClassification ? classificationOf(item, detected) : 'sin-clasificacion'
         return (
           <li key={item.id} className="rounded-xl border border-border bg-secondary/65 p-3">
             <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5">

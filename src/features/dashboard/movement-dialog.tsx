@@ -7,15 +7,22 @@ import { Field, Input, MoneyInput, Select } from '@/components/ui/field'
 import { validateMovement } from '@/features/movements/movement-data'
 import { cn } from '@/lib/utils'
 import { today } from './mock-data'
-import { microExpenseOptions, movementTypes, type FinancialRecords, type Movement, type MovementDraft, type MovementPreset, type MovementType } from './model'
+import { microExpenseOptions, movementTypes, type Account, type FinancialRecords, type Movement, type MovementDraft, type MovementPreset, type MovementType } from './model'
 
 const movementIcons = { gasto: ArrowUpRight, ingreso: ArrowDownLeft, transferencia: ArrowLeftRight }
 
-function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel }: {
-  records: FinancialRecords; record: Movement | null; preset?: MovementPreset; busy: boolean; hidden: boolean;
+type MovementFormOptions = {
+  accounts: Pick<Account, 'id' | 'name' | 'status'>[]
+  asOf: string
+  validate: (draft: MovementDraft) => ReturnType<typeof validateMovement>
+  basic?: boolean
+}
+
+function MovementForm({ accounts, asOf, validate, basic, record, preset, busy, hidden, onSave, onCancel }: MovementFormOptions & {
+  record: Movement | null; preset?: MovementPreset; busy: boolean; hidden: boolean;
   onSave: (draft: MovementDraft) => Promise<void>; onCancel: () => void
 }) {
-  const activeAccounts = records.accounts.filter(account => account.status === 'activa')
+  const activeAccounts = accounts.filter(account => account.status === 'activa')
   const [type, setType] = useState<MovementType>(record?.type ?? preset?.type ?? 'gasto')
   const [accountId, setAccountId] = useState(record?.accountId ?? preset?.accountId ?? activeAccounts[0]?.id ?? '')
   const [destinationId, setDestinationId] = useState(record?.type === 'transferencia' ? record.destinationId : '')
@@ -39,7 +46,7 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
     const classification = microExpenseOptions.find(item => item.id === read('classification'))?.id ?? 'automatica'
     const draft: MovementDraft = type === 'transferencia' ? { ...common, type, destinationId }
       : type === 'gasto' ? { ...common, type, categoryId, classification } : { ...common, type, categoryId }
-    const nextErrors = validateMovement(draft, records, record?.id)
+    const nextErrors = validate(draft)
     setErrors(nextErrors)
     const first = Object.keys(nextErrors)[0]
     if (first) {
@@ -58,8 +65,8 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
     <form onSubmit={submit} noValidate className="mt-5 space-y-4">
       <fieldset className="min-w-0 space-y-4" disabled={busy}>
         <legend className="mb-2 text-sm font-semibold">Tipo de movimiento</legend>
-        <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-secondary p-1">
-          {movementTypes.map(item => {
+        <div className={cn('grid gap-1 rounded-lg border border-border bg-secondary p-1', basic ? 'grid-cols-2' : 'grid-cols-3')}>
+          {movementTypes.filter(item => !basic || item.id !== 'transferencia').map(item => {
             const Icon = movementIcons[item.id]
             return (
               <Button key={item.id} variant="ghost" disabled={linked && item.id !== type} onClick={() => { setType(item.id); setErrors({}) }} aria-pressed={item.id === type}
@@ -71,14 +78,14 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Monto (CLP)" error={errors.amount}>{(id, attributes) => <MoneyInput hidden={hidden} id={id} name="amount" inputMode="numeric" maxLength={12} readOnly={linked} required placeholder="15000" defaultValue={record?.amount ?? preset?.amount} {...attributes} />}</Field>
-          <Field label="Fecha" error={errors.date}>{(id, attributes) => <Input id={id} name="date" type="date" defaultValue={record?.date ?? today} max={today} readOnly={linked} required {...attributes} />}</Field>
+          <Field label="Fecha" error={errors.date}>{(id, attributes) => <Input id={id} name="date" type="date" defaultValue={record?.date ?? asOf} max={asOf} readOnly={linked} required {...attributes} />}</Field>
           <Field label={type === 'ingreso' ? 'Cuenta de destino' : 'Cuenta de origen'} error={errors.account}>{(id, attributes) => (
             <Select id={id} name="account" value={accountId} disabled={linked} onChange={event => {
               setAccountId(event.target.value)
               if (destinationId === event.target.value) setDestinationId('')
             }} required {...attributes}>
               <option value="" disabled>Selecciona una cuenta</option>
-              {(linked ? records.accounts : activeAccounts).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {(linked ? accounts : activeAccounts).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           )}</Field>
           {isTransfer ? (
@@ -98,7 +105,7 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
           )}
         </div>
         <Field label="Descripción (opcional)">{id => <Input id={id} name="description" placeholder="Ej. Compras del supermercado" maxLength={120} defaultValue={record?.description ?? preset?.description} />}</Field>
-        {type === 'gasto' && (
+        {type === 'gasto' && !basic && (
           <Field label="Clasificación de gasto pequeño">{id => (
             <Select id={id} name="classification" defaultValue={record?.type === 'gasto' ? record.classification : 'automatica'}>
               {microExpenseOptions.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}
@@ -108,7 +115,7 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
       </fieldset>
       {linked && <p className="text-xs text-muted-foreground">Movimiento de un compromiso confirmado. Puedes revisar su categoría, descripción y clasificación.</p>}
       {saveError && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-red-300">{saveError}</p>}
-      {[errors.amount, saveError].some(message => message?.toLowerCase().includes('reservad')) && <a className="inline-block text-sm font-semibold text-indigo-200 hover:underline" href={record ? '#metas' : `#metas?cuenta=${encodeURIComponent(accountId)}`} onClick={onCancel}>{record ? 'Revisar reservas' : 'Revisar reservas de la cuenta'}</a>}
+      {!basic && [errors.amount, saveError].some(message => message?.toLowerCase().includes('reservad')) && <a className="inline-block text-sm font-semibold text-indigo-200 hover:underline" href={record ? '#metas' : `#metas?cuenta=${encodeURIComponent(accountId)}`} onClick={onCancel}>{record ? 'Revisar reservas' : 'Revisar reservas de la cuenta'}</a>}
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
         <Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
         <Button type="submit" disabled={busy}>{busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}{busy ? 'Guardando…' : 'Guardar movimiento'}</Button>
@@ -117,10 +124,16 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
   )
 }
 
-export function MovementDialog({ open, record, preset, hidden, onOpenChange, records, onSave, onCloseAutoFocus }: {
-  open: boolean; record: Movement | null; preset?: MovementPreset; hidden: boolean; onOpenChange: (value: boolean) => void; records: FinancialRecords;
-  onSave: (draft: MovementDraft, id?: string) => Promise<void>; onCloseAutoFocus: (event: Event) => void
-}) {
+type MovementDialogProps = {
+  open: boolean; record: Movement | null; preset?: MovementPreset; hidden: boolean; onOpenChange: (value: boolean) => void;
+  onSave: (draft: MovementDraft, id?: string) => Promise<void>; onCloseAutoFocus?: (event: Event) => void
+}
+
+export function MovementDialog({ records, ...props }: MovementDialogProps & { records: FinancialRecords }) {
+  return <MovementEntryDialog {...props} accounts={records.accounts} asOf={today} validate={draft => validateMovement(draft, records, props.record?.id)} />
+}
+
+export function MovementEntryDialog({ open, record, preset, hidden, onOpenChange, onSave, onCloseAutoFocus, ...form }: MovementDialogProps & MovementFormOptions) {
   const locked = useRef(false)
   const [busy, setBusy] = useState(false)
 
@@ -141,8 +154,8 @@ export function MovementDialog({ open, record, preset, hidden, onOpenChange, rec
     <Dialog open={open} onOpenChange={value => { if (!locked.current) onOpenChange(value) }}>
       <DialogContent onCloseAutoFocus={onCloseAutoFocus} closeDisabled={busy} aria-busy={busy}>
         <DialogTitle className="panel-heading pr-7 font-sans text-xl">{record ? 'Editar movimiento' : 'Registrar movimiento'}</DialogTitle>
-        <DialogDescription className="mt-1 text-sm text-muted-foreground">{record ? 'Actualiza los datos de esta operación.' : 'Agrega un gasto, un ingreso o una transferencia entre tus cuentas.'}</DialogDescription>
-        <MovementForm key={record?.id ?? 'new'} record={record} preset={preset} records={records} busy={busy} hidden={hidden} onSave={save} onCancel={() => onOpenChange(false)} />
+        <DialogDescription className="mt-1 text-sm text-muted-foreground">{record ? 'Actualiza los datos de esta operación.' : form.basic ? 'Agrega un ingreso o gasto a tu cuenta.' : 'Agrega un gasto, un ingreso o una transferencia entre tus cuentas.'}</DialogDescription>
+        <MovementForm key={record?.id ?? 'new'} {...form} record={record} preset={preset} busy={busy} hidden={hidden} onSave={save} onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
