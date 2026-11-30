@@ -14,6 +14,7 @@ export default function NotificationBell({ client, hidden, onExpired, onInbox }:
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const sequence = useRef(0)
+  const nextRequest = useCallback(() => ++sequence.current, [])
   const writeInProgress = useRef(false)
   const fail = useCallback((failure: unknown) => {
     if (sessionExpired(failure)) onExpired()
@@ -21,14 +22,14 @@ export default function NotificationBell({ client, hidden, onExpired, onInbox }:
   }, [onExpired])
   const refresh = useCallback(async () => {
     if (writeInProgress.current) return
-    const request = ++sequence.current
+    const request = nextRequest()
     try {
       const result = await api.page(false)
       if (request === sequence.current) { setInbox(result); setError('') }
     } catch (failure) {
       if (request === sequence.current) fail(failure)
     }
-  }, [api, fail])
+  }, [api, fail, nextRequest])
 
   useEffect(() => {
     void refresh()
@@ -36,18 +37,18 @@ export default function NotificationBell({ client, hidden, onExpired, onInbox }:
     const focus = () => { void refresh() }
     window.addEventListener('focus', focus)
     return () => {
-      sequence.current++
+      nextRequest()
       window.clearInterval(timer)
       window.removeEventListener('focus', focus)
     }
-  }, [refresh])
+  }, [nextRequest, refresh])
 
   async function read(id: string) {
     if (writeInProgress.current) return
     writeInProgress.current = true
     setSaving(true)
     setError('')
-    const request = ++sequence.current
+    const request = nextRequest()
     try {
       const item = await api.read(id)
       if (request !== sequence.current) return

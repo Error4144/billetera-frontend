@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { gql, type ApolloClient } from '@apollo/client'
 import { CombinedGraphQLErrors } from '@apollo/client/errors'
 import { Button } from '@/components/ui/button'
@@ -22,9 +22,10 @@ export default function AssistantPanel({ client, onExpired }: { client: ApolloCl
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [error, setError] = useState('')
   const revision = useRef(0)
+  const nextRequest = useCallback(() => ++revision.current, [])
 
   useEffect(() => {
-    const request = ++revision.current
+    const request = nextRequest()
     void client.query<{ assistantConsent: Consent }>({ query: CONSENT, fetchPolicy: 'no-cache' }).then(({ data }) => {
       if (revision.current !== request) return
       if (!data?.assistantConsent) throw new Error('Respuesta incompleta')
@@ -35,12 +36,12 @@ export default function AssistantPanel({ client, onExpired }: { client: ApolloCl
       if (sessionExpired(failure)) onExpired()
       else setError(identityError(failure))
     }).finally(() => { if (revision.current === request) setLoading(false) })
-    return () => { revision.current++ }
-  }, [client, onExpired, attempt])
+    return () => { nextRequest() }
+  }, [client, onExpired, attempt, nextRequest])
 
   async function changeConsent(granted: boolean) {
     if (!consent || saving) return
-    const request = ++revision.current
+    const request = nextRequest()
     setSaving(true)
     setPending(false)
     setAnswer(null)
@@ -62,7 +63,7 @@ export default function AssistantPanel({ client, onExpired }: { client: ApolloCl
 
   async function ask(preset: Preset) {
     if (!consent?.granted || pending || saving) return
-    const request = ++revision.current
+    const request = nextRequest()
     setPending(true)
     setAnswer(null)
     setError('')
