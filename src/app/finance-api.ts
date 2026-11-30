@@ -1,5 +1,6 @@
 import { gql, type ApolloClient, type DocumentNode } from '@apollo/client'
 import { CombinedGraphQLErrors } from '@apollo/client/errors'
+import { createMovementWriter } from './movement-intent.ts'
 import type { AdjustmentDraft, FinancialRepository } from '@/features/accounts/account-data'
 import type { Account, AccountAdjustment, FinancialRecords, Movement } from '@/features/dashboard/model'
 import type { Category } from '@/features/categories/category-model'
@@ -147,18 +148,31 @@ export function createFinanceRepository(client: ApolloClient, userId: string, ti
   }
   const key = () => crypto.randomUUID()
   const edit = (id?: string) => (id ? { id, expectedVersion: versionOf(id) } : {})
+  const movementWriter = createMovementWriter(
+    async (input, idempotencyKey) => {
+      const result = await client.mutate<{ saveMovement: boolean }>({ mutation: MUTATIONS.saveMovement, variables: { input, idempotencyKey }, fetchPolicy: 'no-cache' })
+      if (result.data?.saveMovement !== true) throw new Error('Respuesta de escritura incompleta.')
+    }, list,
+    error => {
+      if (!CombinedGraphQLErrors.is(error)) return undefined
+      const rejected = new Set(['BAD_USER_INPUT', 'FAILED_PRECONDITION', 'CONFLICT', 'IDEMPOTENCY_CONFLICT', 'IDEMPOTENCY_LEGACY_KEY', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND'])
+      return error.errors.length > 0 && error.errors.every(e => rejected.has(String(e.extensions?.code))) ? error.errors[0].message : undefined
+    },
+  )
 
   return {
     list,
     saveCategory: async (draft, id) => change(MUTATIONS.saveCategory, {
       input: { name: draft.name, type: draft.type, icon: draft.icon, color: draft.color, description: draft.description }, ...edit(id) }),
     changeCategory: async (id, action) => change(MUTATIONS.changeCategory, { id, action, expectedVersion: versionOf(id) }),
-    saveMovement: async (draft, id) => change(MUTATIONS.saveMovement, {
-      input: {
+    saveMovement: async (draft, id) => {
+      const input = {
         type: draft.type, accountId: draft.accountId, amount: String(draft.amount), date: draft.date, description: draft.description,
         categoryId: draft.type === 'transferencia' ? null : draft.categoryId, destinationId: draft.type === 'transferencia' ? draft.destinationId : null,
         classification: draft.type === 'gasto' ? draft.classification : null,
-      }, ...edit(id), ...(id ? {} : { idempotencyKey: key() }) }),
+      }
+      return id ? change(MUTATIONS.saveMovement, { input, ...edit(id) }) : movementWriter.save(input)
+    },
     removeMovement: async id => change(MUTATIONS.removeMovement, { id, expectedVersion: versionOf(id) }),
     classifyExpenses: async (ids, classification) => change(MUTATIONS.classifyExpenses, { ids, classification }),
     saveAccount: async (draft, id) => change(MUTATIONS.saveAccount, {

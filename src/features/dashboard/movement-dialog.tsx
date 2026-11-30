@@ -1,5 +1,6 @@
 import { useCategories } from '@/features/categories/category-context'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { MovementWriteError, type MovementWriteState } from '@/app/movement-intent'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -11,8 +12,9 @@ import { microExpenseOptions, movementTypes, type FinancialRecords, type Movemen
 
 const movementIcons = { gasto: ArrowUpRight, ingreso: ArrowDownLeft, transferencia: ArrowLeftRight }
 
-function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel }: {
+function MovementForm({ records, record, preset, busy, state, hidden, onSave, onCancel }: {
   records: FinancialRecords; record: Movement | null; preset?: MovementPreset; busy: boolean; hidden: boolean;
+  state: MovementWriteState;
   onSave: (draft: MovementDraft) => Promise<void>; onCancel: () => void
 }) {
   const activeAccounts = records.accounts.filter(account => account.status === 'activa')
@@ -21,6 +23,8 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
   const [destinationId, setDestinationId] = useState(record?.type === 'transferencia' ? record.destinationId : '')
   const [errors, setErrors] = useState<ReturnType<typeof validateMovement>>({})
   const [saveError, setSaveError] = useState('')
+  const pendingDraft = useRef<MovementDraft | null>(null)
+  const unresolved = state === 'uncertain' || state === 'refresh-pending'
   const isTransfer = type === 'transferencia'
   const linked = Boolean(record?.commitmentId)
   const categoryOptions = useCategories(type === 'transferencia' ? undefined : type, true, record?.type !== 'transferencia' ? record?.categoryId : undefined)
@@ -31,6 +35,12 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
     event.preventDefault()
     if (busy) return
     setSaveError('')
+    if (unresolved && pendingDraft.current) {
+      try { await onSave(pendingDraft.current) } catch (error) {
+        setSaveError(error instanceof Error ? error.message : 'No se pudo resolver la operación.')
+      }
+      return
+    }
     const data = new FormData(event.currentTarget)
     const read = (key: string) => String(data.get(key) ?? '')
     const amount = record?.commitmentId ? record.amount : /^\d+$/.test(read('amount')) ? Number(read('amount')) : NaN
@@ -48,6 +58,7 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
       return
     }
     try {
+      pendingDraft.current = structuredClone(draft)
       await onSave(draft)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'No se pudo guardar el movimiento. Intenta nuevamente.')
@@ -56,7 +67,7 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
 
   return (
     <form onSubmit={submit} noValidate className="mt-5 space-y-4">
-      <fieldset className="min-w-0 space-y-4" disabled={busy}>
+      <fieldset className="min-w-0 space-y-4" disabled={busy || unresolved}>
         <legend className="mb-2 text-sm font-semibold">Tipo de movimiento</legend>
         <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-secondary p-1">
           {movementTypes.map(item => {
@@ -107,11 +118,11 @@ function MovementForm({ records, record, preset, busy, hidden, onSave, onCancel 
         )}
       </fieldset>
       {linked && <p className="text-xs text-muted-foreground">Movimiento de un compromiso confirmado. Puedes revisar su categoría, descripción y clasificación.</p>}
-      {saveError && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-red-300">{saveError}</p>}
+      {saveError && <p role="alert" className={cn('rounded-lg px-3 py-2 text-sm', unresolved ? 'bg-amber-500/10 text-amber-200' : 'bg-danger/10 text-red-300')}>{saveError}</p>}
       {[errors.amount, saveError].some(message => message?.toLowerCase().includes('reservad')) && <a className="inline-block text-sm font-semibold text-indigo-200 hover:underline" href={record ? '#metas' : `#metas?cuenta=${encodeURIComponent(accountId)}`} onClick={onCancel}>{record ? 'Revisar reservas' : 'Revisar reservas de la cuenta'}</a>}
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-        <Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
-        <Button type="submit" disabled={busy}>{busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}{busy ? 'Guardando…' : 'Guardar movimiento'}</Button>
+        <Button variant="outline" onClick={onCancel} disabled={busy || unresolved}>Cancelar</Button>
+        <Button type="submit" disabled={busy}>{busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}{busy ? 'Enviando operación…' : state === 'refresh-pending' ? 'Actualizar datos' : state === 'uncertain' ? 'Reintentar misma operación' : 'Guardar movimiento'}</Button>
       </div>
     </form>
   )
@@ -123,14 +134,27 @@ export function MovementDialog({ open, record, preset, hidden, onOpenChange, rec
 }) {
   const locked = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [state, setState] = useState<MovementWriteState>('preparing')
+  const unresolved = state === 'uncertain' || state === 'refresh-pending'
+  useEffect(() => {
+    if (!busy && !unresolved) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy, unresolved])
 
   async function save(draft: MovementDraft) {
     if (locked.current) return
     locked.current = true
     setBusy(true)
+    setState('sending')
     try {
       await onSave(draft, record?.id)
+      setState('completed')
       onOpenChange(false)
+    } catch (error) {
+      setState(error instanceof MovementWriteError ? error.state : 'rejected')
+      throw error
     } finally {
       setBusy(false)
       locked.current = false
@@ -138,11 +162,11 @@ export function MovementDialog({ open, record, preset, hidden, onOpenChange, rec
   }
 
   return (
-    <Dialog open={open} onOpenChange={value => { if (!locked.current) onOpenChange(value) }}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus} closeDisabled={busy} aria-busy={busy}>
+    <Dialog open={open} onOpenChange={value => { if (!locked.current && !unresolved) onOpenChange(value) }}>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} closeDisabled={busy || unresolved} aria-busy={busy}>
         <DialogTitle className="panel-heading pr-7 font-sans text-xl">{record ? 'Editar movimiento' : 'Registrar movimiento'}</DialogTitle>
         <DialogDescription className="mt-1 text-sm text-muted-foreground">{record ? 'Actualiza los datos de esta operación.' : 'Agrega un gasto, un ingreso o una transferencia entre tus cuentas.'}</DialogDescription>
-        <MovementForm key={record?.id ?? 'new'} record={record} preset={preset} records={records} busy={busy} hidden={hidden} onSave={save} onCancel={() => onOpenChange(false)} />
+        <MovementForm key={record?.id ?? 'new'} record={record} preset={preset} records={records} busy={busy} state={state} hidden={hidden} onSave={save} onCancel={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

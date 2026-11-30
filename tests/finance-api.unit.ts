@@ -36,7 +36,7 @@ test('convierte la respuesta del BFF a los tipos de las pantallas', () => {
   assert.deepEqual([...records.usedCategoryIds!], ['c1'])
 })
 
-function fakeClient(onMutate: (options: { variables: Record<string, unknown> }) => unknown = () => ({ data: {} })) {
+function fakeClient(onMutate: (options: { variables: Record<string, unknown> }) => unknown = () => ({ data: { saveMovement: true } })) {
   const mutations: Array<Record<string, unknown>> = []
   const client = {
     async query() { return { data: { financialRecords: raw } } },

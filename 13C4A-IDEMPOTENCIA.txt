@@ -1,0 +1,44 @@
+Etapa 13C.4A — Intenciones de alta y reintentos seguros
+
+Base: d05c592. Rama: feat/13c4a-idempotencia. Trabajo aislado del checkout main.
+
+Defecto: saveMovement generaba un UUID en cada llamada; change() mezclaba el fallo
+de la escritura con el fallo posterior de financialRecords. Reintentar cualquiera
+de esos fallos podía registrar otro movimiento.
+
+Cambios:
+- src/app/movement-intent.ts mantiene en memoria una clave y una copia del input
+  normalizado por intención. Estados: preparing, sending, confirmed, uncertain,
+  rejected, refresh-pending y completed. Bloquea envíos concurrentes y cambios de
+  contenido mientras la intención no esté resuelta.
+- finance-api.ts usa esa intención para altas. Exige confirmación explícita
+  saveMovement=true. Errores de transporte, respuestas incompletas e indisponibilidad
+  conservan clave/input. Un rechazo definitivo permite corregir una nueva intención.
+  Una confirmación seguida de fallo de lectura reintenta exclusivamente list().
+- movement-dialog.tsx distingue resultado incierto de guardado con lectura pendiente,
+  bloquea campos/cierre/cancelación durante la resolución y advierte al abandonar
+  la página. El bloqueo de UI complementa la idempotencia del servidor.
+- Las ediciones conservan su contrato de id/expectedVersion; su reintento incierto
+  no forma parte de la garantía de idempotencia de altas de esta etapa.
+- Modo demo conservado y validado con sus pruebas existentes.
+
+Pruebas añadidas: clave inicial, copia inmutable, reintento idéntico, contenido
+distinto bloqueado, nueva intención, concurrencia, rechazo definitivo, resultado
+incierto y confirmación con varios fallos de lectura. Las pruebas finance-api
+siguen comprobando la propagación de clave/versión y la traducción de errores.
+
+Validación integrada y evidencias: ../../evidence y ../../scripts (desde esta copia).
+Reproducción previa: diagnóstico 5 movimientos/748 CLP. Corregido: 3/724 CLP.
+
+Límite explícito: ninguna clave/input financiero se guarda en localStorage,
+sessionStorage, IndexedDB ni cookies. beforeunload es solo una advertencia y el
+navegador puede omitirla. Un cierre, recarga forzada, otra pestaña o cierre de sesión
+puede perder la intención en memoria. No hay recuperación automática tras ello:
+antes de un nuevo alta se debe revisar el historial y resolver la operación previa.
+No se promete exactamente una vez entre pestañas o después de perder esa memoria.
+Una recuperación duradera necesitaría un protocolo servidor de consulta de
+intenciones, su política de retención/autorización y una revisión de seguridad;
+queda fuera de 13C.4A. Mantener la pestaña abierta y usar el reintento ofrecido.
+
+Desplegar junto al BFF de esta etapa: las altas GraphQL ahora requieren una clave
+UUID explícita y estable. No añadir reintentos externos que generen nuevas claves.
