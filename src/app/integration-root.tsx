@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { ApolloClient } from '@apollo/client'
 import { ApolloProvider } from '@apollo/client/react'
 import { closeBffSession, createBffClient } from './bff-client'
@@ -12,17 +12,25 @@ import { createIntegrationSources } from './integration-sources'
 export default function IntegrationRoot() {
   const [client, setClient] = useState(createBffClient)
   const [generation, setGeneration] = useState(0)
-  async function close() {
-    await closeBffSession(client)
-    setClient(createBffClient())
-    setGeneration(value => value + 1)
-  }
+  const [notice, setNotice] = useState('')
+  const closing = useRef(new WeakSet<ApolloClient>())
+  const close = useCallback(async (expired = false) => {
+    if (closing.current.has(client)) return
+    closing.current.add(client)
+    try {
+      await closeBffSession(client)
+    } finally {
+      setNotice(expired ? 'Tu sesión venció. Inicia sesión y revisa tus movimientos antes de reintentar.' : '')
+      setClient(createBffClient())
+      setGeneration(value => value + 1)
+    }
+  }, [client])
   return <ApolloProvider client={client}>
-    <IdentitySession key={generation} client={client} onClose={close} />
+    <IdentitySession key={generation} client={client} onClose={close} initialNotice={notice} />
   </ApolloProvider>
 }
 
-function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: () => Promise<void> }) {
+function IdentitySession({ client, onClose, initialNotice }: { client: ApolloClient; onClose: (expired?: boolean) => Promise<void>; initialNotice: string }) {
   const api = useMemo(() => createIdentityApi(client), [client])
   const [account, setAccount] = useState<Identity | null>(null)
   const [loading, setLoading] = useState(true)
@@ -36,12 +44,13 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
   const [maximum, setMaximum] = useState('3000')
   const [frequency, setFrequency] = useState('3')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(initialNotice)
   const [view, setView] = useState<'finanzas' | 'cuenta'>('finanzas')
   const [signedInAt] = useState(() => new Date().toISOString())
   const accountId = account?.profile.id
+  const onSessionExpired = useCallback(() => { void onClose(true).catch(() => undefined) }, [onClose])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- se recrea solo al cambiar de usuario
-  const sources = useMemo(() => account ? createIntegrationSources(client, account) : null, [client, accountId])
+  const sources = useMemo(() => account ? createIntegrationSources(client, account, onSessionExpired) : null, [client, accountId, onSessionExpired])
   const accept = useCallback((value: Identity | null) => {
     setAccount(value)
     if (value) { setName(value.profile.displayName); setZone(value.preferences.timeZone); setMaximum(value.preferences.microExpenseMaximumAmount); setFrequency(String(value.preferences.microExpenseMinimumCount)) }
@@ -57,7 +66,7 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
     try { await action() }
     catch (failure) {
       setError(identityError(failure))
-      if (account && sessionExpired(failure)) { await onClose() }
+      if (account && sessionExpired(failure)) onSessionExpired()
     } finally { setBusy(false); setPassword('') }
   }
   function submit(event: FormEvent) {
@@ -108,7 +117,7 @@ function IdentitySession({ client, onClose }: { client: ApolloClient; onClose: (
           <Button type="submit" disabled={busy}>Guardar preferencias</Button>
         </form>
       </section>
-      <NotificationsPanel client={client} timeZone={account.preferences.timeZone} onExpired={onClose} />
+      <NotificationsPanel client={client} timeZone={account.preferences.timeZone} onExpired={async () => { await onClose(true) }} />
       <div className="md:col-span-2"><Button onClick={() => setView('finanzas')}>Ir a mis finanzas</Button></div>
     </div>}
   </main>

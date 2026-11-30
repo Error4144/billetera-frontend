@@ -242,13 +242,20 @@ export function createMockFinancialRepository({ initialRecords, userId = demoPro
 export function useFinancialRecords(repository: FinancialRepository) {
   const [records, setRecords] = useState(emptyRecords)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     void repository.list().then(items => {
-      if (active) { setRecords(items); setStatus('ready') }
-    }, () => { if (active) setStatus('error') })
+      if (active) { setRecords(items); setLoadError(''); setStatus('ready') }
+    }, error => {
+      if (active) {
+        setRecords(emptyRecords)
+        setLoadError(error instanceof Error ? error.message : '')
+        setStatus('error')
+      }
+    })
     return () => { active = false }
   }, [repository, attempt])
 
@@ -257,7 +264,7 @@ export function useFinancialRecords(repository: FinancialRepository) {
   }
 
   return {
-    records, status,
+    records, status, loadError,
     saveCategory: (draft: CategoryFormData, id?: string) => apply(repository.saveCategory(draft, id)),
     changeCategory: (id: string, action: 'archive' | 'restore' | 'delete') => apply(repository.changeCategory(id, action)),
     reload() { setStatus('loading'); setAttempt(count => count + 1) },

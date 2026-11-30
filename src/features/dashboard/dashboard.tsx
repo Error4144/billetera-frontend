@@ -276,7 +276,7 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
             <RegisterButton className="w-full" onClick={() => openRegister()} disabled={!canRegister} />
           </div>
           {status === 'loading' && <div role="status" aria-label="Cargando resumen financiero" className="panel h-32 animate-pulse bg-accent" />}
-          {status === 'error' && <div role="alert" className="panel flex flex-wrap items-center gap-3 p-4"><p>No se pudo cargar el resumen financiero.</p><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
+          {status === 'error' && <div role="alert" className="panel flex flex-wrap items-center gap-3 p-4"><div><p>No se pudo cargar el resumen financiero.</p>{finance.loadError && <p>{finance.loadError}</p>}</div><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
           {status === 'ready' && <>
           <SummaryCards snapshot={snapshot} hidden={hidden} horizon={financial.horizon} />
           {appearance.charts && <div className="grid gap-4 sm:gap-5 min-[1200px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">

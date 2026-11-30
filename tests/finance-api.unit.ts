@@ -68,3 +68,22 @@ test('muestra el mensaje del servidor tal cual en los formularios', async () => 
   await assert.rejects(() => repository.removeAccount('a2'), (error: Error) => error.message === 'Saldo disponible insuficiente en la cuenta de origen.')
   await assert.rejects(() => repository.removeAccount('desconocida'), /Los datos cambiaron/)
 })
+
+test('rechaza importes y sumas fuera del rango exacto antes de mostrar el historial', () => {
+  const empty = { ...raw, accounts: [], movements: [], adjustments: [], budgets: [], commitments: [], savingsGoals: [], reservations: [] }
+  const account = { ...raw.accounts[0], initialBalance: '9007199254740991' }
+  assert.equal(toFinancialRecords({ ...empty, accounts: [account] }, user).accounts[0].initialBalance, Number.MAX_SAFE_INTEGER)
+  assert.throws(() => toFinancialRecords({ ...empty, accounts: [{ ...account, initialBalance: '9007199254740992' }] }, user), /rango de cálculo exacto/)
+  assert.throws(() => toFinancialRecords({ ...empty, accounts: [account], movements: [{ ...raw.movements[0], amount: '1' }] }, user), /rango de cálculo exacto/)
+  assert.throws(() => toFinancialRecords({ ...empty, accounts: [{ ...account, initialBalance: '0.5' }] }, user), /entero CLP/)
+})
+
+test('propaga UNAUTHENTICATED en lecturas y mutaciones de finanzas sin reintentar automáticamente', async () => {
+  const failure = new CombinedGraphQLErrors({ errors: [{ message: 'Sesión vencida', extensions: { code: 'UNAUTHENTICATED' } }] })
+  let expired = 0
+  const client = { async query() { throw failure }, async mutate() { throw failure } } as unknown as ApolloClient
+  const repository = createFinanceRepository(client, user, undefined, () => { expired++ })
+  await assert.rejects(repository.list(), /Sesión vencida/)
+  await assert.rejects(repository.saveMovement({ type: 'ingreso', accountId: 'a1', amount: 1, date: '2026-11-04', description: '', categoryId: 'c1' }), /Sesión vencida/)
+  assert.equal(expired, 2)
+})
