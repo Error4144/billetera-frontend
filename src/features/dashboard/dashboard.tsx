@@ -1,18 +1,20 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, Eye, EyeOff, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/utils'
 import { EvolutionChart, ExpenseChart } from './charts'
-import { refreshFinancialDate } from './mock-data'
+import { dateInZone } from '@/lib/calendar'
+import { refreshFinancialDate } from './financial-date'
 import { dashboardPeriod } from './financial-period'
 import type { Movement, MovementDraft, MovementPreset, Period } from './model'
 import { MovementDialog } from './movement-dialog'
-import { Header, PeriodSelect, RegisterButton, Sidebar, pageTitles, type ApplicationPage, type NavigationItem } from './navigation'
+import { Header, PeriodSelect, RegisterButton, Sidebar, pageTitles, type NavigationItem } from './navigation'
+import { dashboardRoute, isDashboardPage, type ApplicationPage, type IdentityPage } from './dashboard-routes'
 import { BudgetPanel, CommitmentsPanel, DashboardSavingsPanel, FinancialHealthPanel, Recommendations, SmallExpensesPanel, SummaryCards } from './panels'
 import { useDashboard } from './use-dashboard'
 import { isIsoDate } from '@/features/movements/movement-data'
 import { AccountsPage } from '@/features/accounts/accounts-page'
-import { useFinancialRecords } from '@/features/accounts/account-data'
+import { useFinancialRecords, type FinancialRepository } from '@/features/accounts/account-data'
 import { DeleteTransactionDialog, TransactionDetailDrawer } from '@/features/movements/transaction-dialogs'
 import type { TransactionActionHandler } from '@/features/movements/transaction-history'
 import { TransactionsPage } from '@/features/movements/transactions-page'
@@ -32,23 +34,14 @@ import { DashboardAnalysis } from '@/features/assistant/assistant-dashboard-pane
 
 import { CategoryContext } from '@/features/categories/category-context'
 import { filterCategories, readCategories } from '@/features/categories/category-model'
-import { useSettingsSession } from '@/features/settings/use-settings-session'
-import type { SecuritySettings } from '@/features/settings/preferences-model'
+import { useSettingsSession, type SettingsSession } from '@/features/settings/use-settings-session'
+import type { SecuritySettings, UserPreferences, UserProfile } from '@/features/settings/preferences-model'
 import { ConfirmationDialog } from '@/features/settings/settings-confirmation'
 import type { DashboardSources } from '@/app/demo-sources'
 
 const FinancialAssistantPage = lazy(() => import('@/features/assistant/financial-assistant-page'))
 const FinancialHealthPage = lazy(() => import('@/features/health/financial-health-page'))
 const SettingsPage = lazy(() => import('@/features/settings/settings-page'))
-
-function isApplicationPage(item: string): item is ApplicationPage {
-  return Object.hasOwn(pageTitles, item)
-}
-
-function routeFromLocation({ hash, pathname, search }: Location) {
-  const page = pathname.slice(1)
-  return hash.slice(1) || (isApplicationPage(page) ? page + search : '')
-}
 
 function historyFilters(query?: string): Partial<TransactionFilters> {
   const params = new URLSearchParams(query)
@@ -69,14 +62,30 @@ function formatPeriod(period: Period, asOf: string) {
   return `${first} – ${date}`
 }
 
-export function Dashboard({ session, sources, onLogout }: { session: SecuritySettings; sources: DashboardSources; onLogout: () => void }) {
+export function Dashboard({ session, sources, onLogout }: {
+  session: SecuritySettings; sources: DashboardSources; onLogout: () => void
+}) {
   const settings = useSettingsSession(sources.settings, sources.settingsSnapshot)
-  const { preferences } = settings
+  return <DashboardView financialRepository={sources.financial} preferences={settings.preferences} profile={settings.profile} demo={{ session, settings, sources, onLogout }} />
+}
+
+type DashboardViewProps = {
+  financialRepository: FinancialRepository; preferences: UserPreferences; profile: UserProfile
+} & ({
+  demo: { session: SecuritySettings; settings: SettingsSession; sources: DashboardSources; onLogout: () => void }
+  integration?: never
+} | {
+  demo?: never
+  integration: { renderPage: (page: IdentityPage) => ReactNode; renderAssistant: () => ReactNode; notificationBell: (hidden: boolean, openInbox: () => void) => ReactNode }
+})
+
+export function DashboardView({ financialRepository, preferences, profile, demo, integration }: DashboardViewProps) {
+  const mode = integration ? 'integration' : 'demo'
   const { regional, financial, appearance, detection: criteria } = preferences
   const [period, setPeriod] = useState<Period>(regional.dashboardPeriod)
-  const [asOf, setAsOf] = useState(refreshFinancialDate)
+  const [asOf, setAsOf] = useState(() => dateInZone(new Date(), regional.timeZone))
   const [hidden, setHidden] = useState(preferences.privacy.hideOnStart)
-  const [hash, setHash] = useState(() => routeFromLocation(window.location))
+  const [hash, setHash] = useState(() => dashboardRoute(window.location, mode))
   const [editor, setEditor] = useState<{ record: Movement | null; preset?: MovementPreset } | null>(null)
   const [operation, setOperation] = useState<{ item: Movement; type: 'detail' | 'delete' } | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -86,27 +95,28 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
   const [healthPeriod, setHealthPeriod] = useState<FinancialHealthPeriod>(financial.analysisPeriod)
   const [savingsScenarios, setSavingsScenarios] = useState<SavingsScenario[]>([])
   const lastFocus = useRef<HTMLElement | null>(null)
-  const finance = useFinancialRecords(sources.financial)
+  const finance = useFinancialRecords(financialRepository)
   const { records, status, saveMovement: save, removeMovement: remove, reload } = finance
   const catalog = readCategories(records)
+  const demoSources = demo?.sources
   const analysisContext = useMemo<AnalysisContext>(() => ({
     records, criteria, today: asOf, timeZone: regional.timeZone, categories: filterCategories(catalog, 'gasto'), scenarios: savingsScenarios, defaults: financial,
   }), [records, catalog, criteria, asOf, regional.timeZone, savingsScenarios, financial])
   const { provider: analysisProvider, version: analysisVersion } = useMemo(() => ({
-    provider: sources.analysis(analysisContext, status === 'ready'), version: Symbol(),
-  }), [sources, analysisContext, status])
-  const assistant = useAssistantSession(analysisProvider, analysisVersion, preferences.assistant.enabled)
+    provider: demoSources?.analysis(analysisContext, status === 'ready') ?? null, version: Symbol(),
+  }), [demoSources, analysisContext, status])
+  const assistant = useAssistantSession(analysisProvider, analysisVersion, Boolean(demo && preferences.assistant.enabled))
   const latestAnalysis = assistant.history[0]
   const { movements, accounts } = records
   const detected = useMemo(() => detectMicroExpenses(movements, criteria, asOf).candidateIds, [movements, criteria, asOf])
   const snapshot = useDashboard(period, records, detected, asOf, financial.horizon)
-  const healthRepository = useMemo(() => sources.health(records, asOf, criteria, regional.timeZone), [sources, records, asOf, criteria, regional.timeZone])
-  const currentHealth = useMemo(() => loadHealth(healthRepository, 'month', status), [healthRepository, status])
-  const health = useMemo(() => healthPeriod === 'month' ? currentHealth : loadHealth(healthRepository, healthPeriod, status), [currentHealth, healthRepository, healthPeriod, status])
-  const alerts = sources.notifications(records, snapshot, currentHealth, asOf, regional.timeZone, settings.notifications)
+  const healthRepository = useMemo(() => demoSources?.health(records, asOf, criteria, regional.timeZone), [demoSources, records, asOf, criteria, regional.timeZone])
+  const currentHealth = useMemo(() => healthRepository && loadHealth(healthRepository, 'month', status), [healthRepository, status])
+  const health = useMemo(() => healthPeriod === 'month' ? currentHealth : healthRepository && loadHealth(healthRepository, healthPeriod, status), [currentHealth, healthRepository, healthPeriod, status])
+  const alerts = demo && currentHealth ? demo.sources.notifications(records, snapshot, currentHealth, asOf, regional.timeZone, demo.settings.notifications) : []
   const [route, query] = hash.split('?', 2)
-  const page: ApplicationPage = isApplicationPage(route) ? route : 'dashboard'
-  const heading = { dashboard: 'dashboard-title', movimientos: 'movements-title', cuentas: 'accounts-title', presupuestos: 'budgets-title', compromisos: 'commitments-title', hormiga: 'micro-expenses-title', metas: 'savings-title', salud: 'financial-health-title', asistente: 'assistant-title', configuracion: 'settings-title' }[page]
+  const page = isDashboardPage(route, mode) ? route : 'dashboard'
+  const heading = { dashboard: 'dashboard-title', movimientos: 'movements-title', cuentas: 'accounts-title', presupuestos: 'budgets-title', compromisos: 'commitments-title', hormiga: 'micro-expenses-title', metas: 'savings-title', salud: 'financial-health-title', asistente: 'assistant-title', configuracion: 'settings-title', 'mi-cuenta': 'identity-title', notificaciones: 'notifications-title' }[page]
   const canRegister = status === 'ready' && accounts.some(account => account.status === 'activa')
   const params = new URLSearchParams(query)
   const movementId = page === 'movimientos' ? params.get('movimiento') : null
@@ -125,9 +135,16 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
 
   useEffect(() => {
     const { location, history } = window
-    if (!location.hash && hash) history.replaceState(history.state, '', `/#${hash}`)
+    function canonicalize(route: string) {
+      if (location.pathname !== '/' || location.search || location.hash !== '#' + route) {
+        history.replaceState(history.state, '', `/#${route}`)
+      }
+    }
+    if (mode === 'integration') canonicalize(dashboardRoute(location, mode))
+    else if (!location.hash && hash) history.replaceState(history.state, '', `/#${hash}`)
     const sync = () => {
-      const next = window.location.hash.slice(1)
+      const next = mode === 'integration' ? dashboardRoute(location, mode) : location.hash.slice(1)
+      if (mode === 'integration') canonicalize(next)
       if (dirty && page === 'configuracion' && next !== hash) {
         window.history.replaceState(null, '', '#' + hash)
         setPendingRoute(next || 'dashboard')
@@ -135,9 +152,14 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
     }
     const warn = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('hashchange', sync)
+    if (mode === 'integration') window.addEventListener('popstate', sync)
     window.addEventListener('beforeunload', warn)
-    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('beforeunload', warn) }
-  }, [dirty, hash, page])
+    return () => {
+      window.removeEventListener('hashchange', sync)
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty, hash, mode, page])
 
   useLayoutEffect(() => {
     const element = document.documentElement
@@ -154,14 +176,14 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
   }, [linkedHealthPeriod])
 
   useEffect(() => {
-    document.title = `${pageTitles[page]} · Billetera Virtual`
+    document.title = `${mode === 'integration' && page === 'asistente' ? 'Asistente' : pageTitles[page]} · Billetera Virtual`
     if (page !== 'dashboard') {
       window.scrollTo(0, 0)
       document.getElementById(heading)?.focus({ preventScroll: true })
     } else {
       document.getElementById('dashboard')?.scrollIntoView({ block: 'start' })
     }
-  }, [page, heading, query])
+  }, [mode, page, heading, query])
 
   useEffect(() => {
     if (!announcement) return
@@ -180,6 +202,7 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
   }
 
   function requestRoute(next: string) {
+    if (!isDashboardPage(next.split('?', 1)[0], mode)) return
     if (next === hash) return
     if (dirty && page === 'configuracion') setPendingRoute(next)
     else window.location.hash = next
@@ -238,26 +261,28 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
   return (
     <CategoryContext.Provider value={catalog}><div className='wallet-layout' data-density={appearance.density} style={appearance.compactSidebar ? { '--sidebar-width': '4.25rem' } as CSSProperties : undefined}>
       <a href={`#${heading}`} onClick={event => { event.preventDefault(); document.getElementById(heading)?.focus() }} className="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Saltar al contenido</a>
-      <Sidebar active={page} onNavigate={navigate} compact={appearance.compactSidebar} />
+      <Sidebar active={page} onNavigate={navigate} mode={mode} compact={appearance.compactSidebar} />
       <div className="min-w-0 lg:ml-[var(--sidebar-width)]">
-        <Header active={page} onNavigate={navigate} period={period} onPeriod={setPeriod} onRegister={() => openRegister()} page={page} ready={canRegister} alerts={alerts} profile={settings.profile} hidden={hidden} />
+        <Header active={page} onNavigate={navigate} mode={mode} period={period} onPeriod={setPeriod} onRegister={() => openRegister()} page={page} ready={canRegister} alerts={alerts} profile={profile} hidden={hidden} notificationBell={integration?.notificationBell(hidden, () => navigate('notificaciones'))} />
+        {(page === 'mi-cuenta' || page === 'notificaciones') && integration?.renderPage(page)}
         {page === 'cuentas' && <AccountsPage finance={finance} detected={detected} hidden={hidden} initialAccountId={params.get('cuenta') ?? undefined} onClearInitial={() => clearDetail('cuentas')} onTogglePrivacy={togglePrivacy} onMovement={openRegister} onHistory={id => { window.location.hash = `movimientos?cuenta=${encodeURIComponent(id)}` }} onToast={setAnnouncement} />}
         {page === 'presupuestos' && <BudgetsPage defaultWarning={financial.budgetWarning} finance={finance} detected={detected} today={asOf} hidden={hidden} query={query} onClearInitial={() => clearDetail('presupuestos')} onTogglePrivacy={togglePrivacy} onHistory={(category, from, to) => { window.location.hash = `movimientos?${new URLSearchParams({ categoria: category, desde: from, hasta: to, tipo: 'gasto' })}` }} onToast={setAnnouncement} />}
         {page === 'compromisos' && <CommitmentsPage defaultHorizon={financial.horizon} minimumFree={financial.minimumFree} finance={finance} today={asOf} hidden={hidden} initialId={params.get('compromiso')} onClearInitial={() => clearDetail('compromisos')} onTogglePrivacy={togglePrivacy} onMovement={id => { lastFocus.current = null; window.location.hash = `movimientos?movimiento=${encodeURIComponent(id)}` }} onToast={setAnnouncement} />}
-        {page === 'hormiga' && <MicroExpensesPage key={query} finance={finance} detected={detected} today={asOf} criteria={criteria} onCriteria={value => settings.updatePreference('detection', value)} hidden={hidden} onTogglePrivacy={togglePrivacy} query={query} onMovement={id => { lastFocus.current = null; window.location.hash = `movimientos?movimiento=${encodeURIComponent(id)}` }} onToast={setAnnouncement} onUseSavings={carrySavingsScenario} />}
+        {page === 'hormiga' && demo && <MicroExpensesPage key={query} finance={finance} detected={detected} today={asOf} criteria={criteria} onCriteria={value => demo.settings.updatePreference('detection', value)} hidden={hidden} onTogglePrivacy={togglePrivacy} query={query} onMovement={id => { lastFocus.current = null; window.location.hash = `movimientos?movimiento=${encodeURIComponent(id)}` }} onToast={setAnnouncement} onUseSavings={carrySavingsScenario} />}
         {page === 'metas' && <SavingsGoalsPage key={query} finance={finance} today={asOf} hidden={hidden} onTogglePrivacy={togglePrivacy} scenarios={savingsScenarios} query={query} onToast={setAnnouncement} onMovement={openRegister} />}
-        {page === 'salud' && <Suspense fallback={<p role="status" className="p-5 text-sm text-muted-foreground">Cargando Salud financiera…</p>}>
+        {page === 'salud' && healthRepository && health && <Suspense fallback={<p role="status" className="p-5 text-sm text-muted-foreground">Cargando Salud financiera…</p>}>
           <FinancialHealthPage key={initialHealthReduction} data={health} repository={healthRepository} period={healthPeriod} hidden={hidden} initialReduction={initialHealthReduction} onPeriod={setHealthPeriod} onPrivacy={togglePrivacy} onRetry={reload} />
         </Suspense>}
-        {page === 'asistente' && <Suspense fallback={<main className="mx-auto max-w-[1600px] p-5" aria-busy="true"><p role="status" className="text-sm text-muted-foreground">Cargando Asistente financiero…</p></main>}>
+        {page === 'asistente' && integration?.renderAssistant()}
+        {page === 'asistente' && demo && <Suspense fallback={<main className="mx-auto max-w-[1600px] p-5" aria-busy="true"><p role="status" className="text-sm text-muted-foreground">Cargando Asistente financiero…</p></main>}>
           <FinancialAssistantPage context={analysisContext} session={assistant} selected={params.get('informe')} hidden={hidden} onPrivacy={togglePrivacy} onRegister={openRegister} />
         </Suspense>}
-        {page === 'configuracion' && <Suspense fallback={<p role='status' className='p-5 text-sm text-muted-foreground'>Cargando configuración…</p>}>
-          <SettingsPage settings={settings} finance={finance} assistant={assistant} session={session} today={asOf} detected={detected} hidden={hidden} dirty={dirty} section={params.get('seccion')}
+        {page === 'configuracion' && demo && <Suspense fallback={<p role='status' className='p-5 text-sm text-muted-foreground'>Cargando configuración…</p>}>
+          <SettingsPage settings={demo.settings} finance={finance} assistant={assistant} session={demo.session} today={asOf} detected={detected} hidden={hidden} dirty={dirty} section={params.get('seccion')}
             onPrivacy={togglePrivacy} onDirty={setDirty} onSection={section => requestRoute('configuracion?seccion=' + section)} onLogout={() => setLogout(true)} onToast={setAnnouncement} />
         </Suspense>}
         {page === 'movimientos' && <>
-          <TransactionsPage key={query} initialFilters={historyFilters(query)} movements={movements} accounts={accounts} detected={detected} status={status} onRetry={reload} period={period} onPeriod={setPeriod} hidden={hidden} onTogglePrivacy={togglePrivacy} onRegister={() => openRegister()} onAction={onAction} />
+          <TransactionsPage key={query} initialFilters={historyFilters(query)} movements={movements} accounts={accounts} detected={detected} status={status} loadError={finance.loadError} onRetry={reload} period={period} onPeriod={setPeriod} hidden={hidden} onTogglePrivacy={togglePrivacy} onRegister={() => openRegister()} onAction={onAction} />
           {movementId && status === 'ready' && !detailMovement && <div role="alert" className="mx-4 mb-4 rounded-xl border border-border p-3">El movimiento solicitado ya no está disponible. <Button variant="ghost" onClick={closeMovementDetail}>Cerrar</Button></div>}
         </>}
         {page === 'dashboard' && (
@@ -276,13 +301,14 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
             <RegisterButton className="w-full" onClick={() => openRegister()} disabled={!canRegister} />
           </div>
           {status === 'loading' && <div role="status" aria-label="Cargando resumen financiero" className="panel h-32 animate-pulse bg-accent" />}
-          {status === 'error' && <div role="alert" className="panel flex flex-wrap items-center gap-3 p-4"><p>No se pudo cargar el resumen financiero.</p><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
+          {status === 'error' && <div role="alert" className="panel flex flex-wrap items-center gap-3 p-4"><div><p>No se pudo cargar el resumen financiero.</p>{finance.loadError && <p>{finance.loadError}</p>}</div><Button variant="outline" onClick={reload}>Reintentar</Button></div>}
           {status === 'ready' && <>
-          <SummaryCards snapshot={snapshot} hidden={hidden} horizon={financial.horizon} />
+          <SummaryCards snapshot={snapshot} hidden={hidden} horizon={financial.horizon} showProjection={!integration} />
           {appearance.charts && <div className="grid gap-4 sm:gap-5 min-[1200px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <EvolutionChart data={snapshot.chart} hidden={hidden} />
             <ExpenseChart distribution={snapshot.distribution} hidden={hidden} />
           </div>}
+          {demo && health && <>
           <div className="grid gap-4 md:grid-cols-2 sm:gap-5">
             <BudgetPanel budgets={snapshot.budgets} hidden={hidden} />
             <CommitmentsPanel commitments={snapshot.commitments} today={asOf} hidden={hidden} />
@@ -294,18 +320,19 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
           <DashboardSavingsPanel data={snapshot.savings} shortfall={snapshot.savingsShortfall} hidden={hidden} />
           <Recommendations data={snapshot} period={period} hidden={hidden} onAssistant={() => navigate('asistente')} />
           </>}
-          <DashboardAnalysis item={latestAnalysis} timeZone={analysisContext.timeZone} hidden={hidden} stale={Boolean(latestAnalysis && latestAnalysis.contextVersion !== analysisVersion)} />
+          </>}
+          {demo && <DashboardAnalysis item={latestAnalysis} timeZone={analysisContext.timeZone} hidden={hidden} stale={Boolean(latestAnalysis && latestAnalysis.contextVersion !== analysisVersion)} />}
         </main>
         )}
       </div>
       <MovementDialog open={Boolean(editor)} record={editor?.record ?? null} preset={editor?.preset} hidden={hidden} onOpenChange={open => { if (!open) setEditor(null) }} records={records} onSave={saveMovement} onCloseAutoFocus={restoreFocus} />
-      {page === 'movimientos' && detailMovement && <TransactionDetailDrawer item={detailMovement} accounts={accounts} detected={detected} hidden={hidden} onClose={closeMovementDetail} onCloseAutoFocus={restoreFocus} onCommitment={id => { setOperation(null); window.location.hash = `compromisos?compromiso=${encodeURIComponent(id)}` }} />}
+      {page === 'movimientos' && detailMovement && <TransactionDetailDrawer item={detailMovement} accounts={accounts} detected={detected} hidden={hidden} onClose={closeMovementDetail} onCloseAutoFocus={restoreFocus} onCommitment={demo ? id => { setOperation(null); requestRoute(`compromisos?compromiso=${encodeURIComponent(id)}`) } : undefined} />}
       {operation?.type === 'delete' && <DeleteTransactionDialog item={operation.item} onDelete={deleteMovement} onClose={() => setOperation(null)} onCloseAutoFocus={restoreFocus} />}
       {pendingRoute && <ConfirmationDialog title='Descartar cambios pendientes' description='Los valores sin guardar se perderán si cambias de sección.' action='Descartar cambios' onClose={() => setPendingRoute(null)} onConfirm={() => {
         window.history.pushState(null, '', '#' + pendingRoute)
         setHash(pendingRoute); setPendingRoute(null); setDirty(false)
       }} />}
-      {logout && <ConfirmationDialog title='Cerrar sesión de demostración' description='Se limpiarán los registros locales de esta sesión, los informes y las solicitudes pendientes.' action='Confirmar cierre de sesión' onClose={() => setLogout(false)} onConfirm={onLogout} />}
+      {logout && demo && <ConfirmationDialog title='Cerrar sesión de demostración' description='Se limpiarán los registros locales de esta sesión, los informes y las solicitudes pendientes.' action='Confirmar cierre de sesión' onClose={() => setLogout(false)} onConfirm={demo.onLogout} />}
       <div role="status" aria-atomic="true" className="fixed right-4 bottom-4 z-30 sm:right-7 sm:bottom-6">
         {announcement && (
           <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-card px-3 py-2 text-sm font-semibold shadow-xl">

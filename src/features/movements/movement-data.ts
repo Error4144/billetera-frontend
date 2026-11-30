@@ -1,4 +1,4 @@
-import { today } from '@/features/dashboard/mock-data'
+import { today } from '@/features/dashboard/financial-date'
 import { dashboardPeriod, dashboardPeriodEndDates } from '@/features/dashboard/financial-period'
 import { filterCategories, readCategories } from '@/features/categories/category-model'
 import { movementCapacity, worsensReservation } from '@/features/savings/savings-ledger'

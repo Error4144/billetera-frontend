@@ -59,11 +59,25 @@ const MUTATIONS = {
   changeSavingsGoalStatus: gql`mutation ChangeSavingsGoalStatus($id: ID!, $action: String!, $expectedVersion: String!) { changeSavingsGoalStatus(id: $id, action: $action, expectedVersion: $expectedVersion) }`,
 }
 
-const num = (value: string) => Number(value)
 const localDate = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso))
+const maxExactClp = BigInt(Number.MAX_SAFE_INTEGER)
 
 // Convierte la respuesta del BFF a los tipos que usan las pantallas.
 export function toFinancialRecords(raw: RawFinancialRecords, userId: string, timeZone = 'America/Santiago'): FinancialRecords {
+  let magnitude = 0n
+  function num(value: string, contributes = true) {
+    if (typeof value !== 'string' || !/^-?(0|[1-9][0-9]*)$/.test(value)) {
+      throw new Error('El historial contiene un monto que no es un entero CLP válido.')
+    }
+    const amount = BigInt(value)
+    const absolute = amount < 0n ? -amount : amount
+    if (contributes) magnitude += absolute
+    // Dashboard reducers use numbers. Bound additive subtotals before exposing the snapshot.
+    if (absolute > maxExactClp || magnitude > maxExactClp) {
+      throw new Error('El historial excede el rango de cálculo exacto de la interfaz. No se calcularon saldos.')
+    }
+    return Number(amount)
+  }
   const categories: Category[] = raw.categories.map(c => ({
     id: c.id, name: c.name, type: c.type, icon: c.icon, color: c.color, description: c.description, status: c.status,
     builtIn: c.builtIn, ...(c.createdAt ? { createdAt: c.createdAt } : {}),
@@ -80,7 +94,7 @@ export function toFinancialRecords(raw: RawFinancialRecords, userId: string, tim
   })
   const adjustments: AccountAdjustment[] = raw.adjustments.map(a => ({
     id: a.id, accountId: a.accountId, date: a.date, reason: a.reason,
-    previousBalance: num(a.previousBalance), actualBalance: num(a.actualBalance), difference: num(a.difference),
+    previousBalance: num(a.previousBalance, false), actualBalance: num(a.actualBalance, false), difference: num(a.difference),
   }))
   const budgets: Budget[] = raw.budgets.map(b => ({
     id: b.id, categoryId: b.categoryId, period: b.period, limit: num(b.limit), warningThreshold: b.warningThreshold, description: b.description,
@@ -118,9 +132,14 @@ function readable(error: unknown) {
   return error instanceof Error ? error : new Error('La operación falló. Intenta nuevamente.')
 }
 
-export function createFinanceRepository(client: ApolloClient, userId: string, timeZone?: string): FinancialRepository {
+export function createFinanceRepository(client: ApolloClient, userId: string, timeZone?: string, onSessionExpired?: () => void): FinancialRepository {
   // Versión vigente de cada registro, para que el servidor detecte ediciones simultáneas.
   const versions = new Map<string, string>()
+  function notifyExpired(error: unknown) {
+    if (CombinedGraphQLErrors.is(error) && error.errors.some(item => item.extensions?.code === 'UNAUTHENTICATED')) {
+      onSessionExpired?.()
+    }
+  }
   const versionOf = (id: string) => {
     const value = versions.get(id)
     if (!value) throw new Error('Los datos cambiaron. Vuelve a abrir la pantalla e inténtalo de nuevo.')
@@ -137,13 +156,19 @@ export function createFinanceRepository(client: ApolloClient, userId: string, ti
         versions.set(item.id, item.version)
       }
       return toFinancialRecords(raw, userId, timeZone)
-    } catch (error) { throw readable(error) }
+    } catch (error) {
+      notifyExpired(error)
+      throw readable(error)
+    }
   }
 
   async function change(mutation: DocumentNode, variables: Record<string, unknown>) {
     try {
       await client.mutate({ mutation, variables, fetchPolicy: 'no-cache' })
-    } catch (error) { throw readable(error) }
+    } catch (error) {
+      notifyExpired(error)
+      throw readable(error)
+    }
     return list()
   }
   const key = () => crypto.randomUUID()
@@ -154,6 +179,7 @@ export function createFinanceRepository(client: ApolloClient, userId: string, ti
       if (result.data?.saveMovement !== true) throw new Error('Respuesta de escritura incompleta.')
     }, list,
     error => {
+      notifyExpired(error)
       if (!CombinedGraphQLErrors.is(error)) return undefined
       const rejected = new Set(['BAD_USER_INPUT', 'FAILED_PRECONDITION', 'CONFLICT', 'IDEMPOTENCY_CONFLICT', 'IDEMPOTENCY_LEGACY_KEY', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND'])
       return error.errors.length > 0 && error.errors.every(e => rejected.has(String(e.extensions?.code))) ? error.errors[0].message : undefined

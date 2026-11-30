@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { accounts, refreshFinancialDate, seedBudgets, seedCommitments, seedMovements, seedReservations, seedSavingsGoals, today } from '@/features/dashboard/mock-data'
+import { accounts, seedBudgets, seedCommitments, seedMovements, seedReservations, seedSavingsGoals } from '@/features/dashboard/mock-data'
+import { refreshFinancialDate, today } from '@/features/dashboard/financial-date'
 import { demoProfile } from '@/features/settings/settings-data'
 import { changeCategory, filterCategories, readCategories, saveCategory, seedCategories, type CategoryFormData } from '@/features/categories/category-model'
 import { cancelCommitment, confirmCommitment, validateCommitment } from '@/features/commitments/commitment-records'
@@ -89,7 +90,7 @@ export interface FinancialRepository {
   changeGoalStatus(id: string, action: LifecycleAction): Promise<FinancialRecords>
 }
 
-const emptyRecords: FinancialRecords = { accounts: [], movements: [], budgets: [], commitments: [], adjustments: [], savingsGoals: [], reservations: [], usedAccountIds: new Set() }
+const emptyRecords: FinancialRecords = { accounts: [], movements: [], budgets: [], commitments: [], adjustments: [], savingsGoals: [], reservations: [], categories: [], usedAccountIds: new Set() }
 const wait = () => new Promise<void>(resolve => setTimeout(resolve, 180))
 
 function rememberAccounts(ids: ReadonlySet<string>, item: MovementDraft) {
@@ -242,13 +243,20 @@ export function createMockFinancialRepository({ initialRecords, userId = demoPro
 export function useFinancialRecords(repository: FinancialRepository) {
   const [records, setRecords] = useState(emptyRecords)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [loadError, setLoadError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     void repository.list().then(items => {
-      if (active) { setRecords(items); setStatus('ready') }
-    }, () => { if (active) setStatus('error') })
+      if (active) { setRecords(items); setLoadError(''); setStatus('ready') }
+    }, error => {
+      if (active) {
+        setRecords(emptyRecords)
+        setLoadError(error instanceof Error ? error.message : '')
+        setStatus('error')
+      }
+    })
     return () => { active = false }
   }, [repository, attempt])
 
@@ -257,7 +265,7 @@ export function useFinancialRecords(repository: FinancialRepository) {
   }
 
   return {
-    records, status,
+    records, status, loadError,
     saveCategory: (draft: CategoryFormData, id?: string) => apply(repository.saveCategory(draft, id)),
     changeCategory: (id: string, action: 'archive' | 'restore' | 'delete') => apply(repository.changeCategory(id, action)),
     reload() { setStatus('loading'); setAttempt(count => count + 1) },

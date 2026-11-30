@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Eye, EyeOff, Plus, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/field'
-import { today } from '@/features/dashboard/mock-data'
+import { today } from '@/features/dashboard/financial-date'
 import { PeriodSelect } from '@/features/dashboard/navigation'
 import type { Period } from '@/features/dashboard/model'
 import { cn, formatMoney } from '@/lib/utils'
@@ -82,7 +82,7 @@ export function AccountsPage({ finance, detected, hidden, onTogglePrivacy, onMov
   }
 
   return (
-    <main id="cuentas" className="dashboard-anchor mx-auto flex max-w-[1600px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-7 sm:pt-7 2xl:px-9" aria-labelledby="accounts-title">
+      <main id="cuentas" className="dashboard-anchor mx-auto flex max-w-[1600px] flex-col gap-5 overflow-x-clip px-4 pt-5 pb-8 sm:px-7 sm:pt-7 2xl:px-9" aria-labelledby="accounts-title">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 id="accounts-title" tabIndex={-1} className="text-[clamp(1.7rem,3vw,2.1rem)] leading-tight font-bold tracking-[-0.045em] outline-none">Mis cuentas</h1>
@@ -94,7 +94,7 @@ export function AccountsPage({ finance, detected, hidden, onTogglePrivacy, onMov
         </div>
       </div>
       {status === 'loading' && <div className="grid gap-3 sm:grid-cols-2" role="status" aria-label="Cargando cuentas"><div className="panel h-52 animate-pulse bg-accent" /><div className="panel h-52 animate-pulse bg-accent" /></div>}
-      {status === 'error' && <div className="panel flex flex-wrap items-center gap-3 p-4" role="alert"><p>No se pudieron cargar las cuentas.</p><Button variant="outline" onClick={finance.reload}>Reintentar</Button></div>}
+      {status === 'error' && <div className="panel flex flex-wrap items-center gap-3 p-4" role="alert"><div className="min-w-0 break-words"><p>No se pudieron cargar las cuentas.</p>{finance.loadError && <p>{finance.loadError}</p>}</div><Button variant="outline" onClick={finance.reload}>Reintentar</Button></div>}
       {status === 'ready' && (
         <>
           <div className="grid gap-4 min-[1130px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:gap-5">
@@ -124,7 +124,7 @@ export function AccountsPage({ finance, detected, hidden, onTogglePrivacy, onMov
             <section className="panel p-4 sm:p-5" aria-labelledby="account-balance-title">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <BalanceChartTitle id="account-balance-title" />
-                <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="grid w-full min-w-0 gap-2 sm:w-auto sm:grid-cols-[minmax(0,1fr)_auto]">
                   <Select aria-label="Cuenta para la evolución" value={effectiveChartAccount} onChange={event => setChartAccount(event.target.value)} className="min-w-0 sm:max-w-54">
                     <option value="">Todas las cuentas</option>
                     {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}

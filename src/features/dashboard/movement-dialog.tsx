@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Field, Input, MoneyInput, Select } from '@/components/ui/field'
 import { validateMovement } from '@/features/movements/movement-data'
 import { cn } from '@/lib/utils'
-import { today } from './mock-data'
+import { today } from './financial-date'
 import { microExpenseOptions, movementTypes, type FinancialRecords, type Movement, type MovementDraft, type MovementPreset, type MovementType } from './model'
 
 const movementIcons = { gasto: ArrowUpRight, ingreso: ArrowDownLeft, transferencia: ArrowLeftRight }

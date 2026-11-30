@@ -55,8 +55,8 @@ function TransactionSummary({ movements, period, onPeriod, hidden, status }: {
   )
 }
 
-function HistoryState({ status, empty, invalid, onReset, onRetry, onRegister }: {
-  status: Status; empty: boolean; invalid: boolean; onReset: () => void; onRetry: () => void; onRegister?: () => void
+function HistoryState({ status, loadError, empty, invalid, onReset, onRetry, onRegister }: {
+  status: Status; loadError?: string; empty: boolean; invalid: boolean; onReset: () => void; onRetry: () => void; onRegister?: () => void
 }) {
   if (status === 'loading') return (
     <div className="space-y-3 p-5" role="status" aria-label="Cargando movimientos">
@@ -64,7 +64,7 @@ function HistoryState({ status, empty, invalid, onReset, onRetry, onRegister }: 
     </div>
   )
   const state = status === 'error'
-    ? { icon: CircleAlert, title: 'No se pudieron cargar los movimientos', text: 'Vuelve a intentar para consultar el historial.', button: 'Reintentar', run: onRetry }
+    ? { icon: CircleAlert, title: 'No se pudieron cargar los movimientos', text: loadError || 'Vuelve a intentar para consultar el historial.', button: 'Reintentar', run: onRetry }
     : invalid ? { icon: CircleAlert, title: 'Revisa los rangos de filtros', text: 'Corrige las fechas o los montos para consultar el historial.', button: 'Restablecer filtros', run: onReset }
       : empty ? { icon: ReceiptText, title: 'Aún no tienes movimientos', text: onRegister ? 'Agrega un ingreso, gasto o transferencia para comenzar.' : 'Crea o reactiva una cuenta para registrar movimientos.', button: 'Nuevo movimiento', run: onRegister }
         : { icon: ListFilter, title: 'Sin resultados', text: 'Ajusta la búsqueda o restablece los filtros activos.', button: 'Restablecer filtros', run: onReset }
@@ -78,8 +78,8 @@ function HistoryState({ status, empty, invalid, onReset, onRetry, onRegister }: 
   )
 }
 
-export function TransactionsPage({ movements, accounts, detected, status, onRetry, period, onPeriod, hidden, onTogglePrivacy, onRegister, onAction, initialFilters }: {
-  movements: Movement[]; accounts: Account[]; detected: ReadonlySet<string>; status: Status; onRetry: () => void;
+export function TransactionsPage({ movements, accounts, detected, status, loadError, onRetry, period, onPeriod, hidden, onTogglePrivacy, onRegister, onAction, initialFilters }: {
+  movements: Movement[]; accounts: Account[]; detected: ReadonlySet<string>; status: Status; loadError?: string; onRetry: () => void;
   period: Period; onPeriod: (period: Period) => void; hidden: boolean; onTogglePrivacy: () => void;
   onRegister: () => void; onAction: TransactionActionHandler; initialFilters?: Partial<TransactionFilters>;
 }) {
@@ -129,7 +129,7 @@ export function TransactionsPage({ movements, accounts, detected, status, onRetr
         </div>
         <HistoryFilters accounts={accounts} value={filters} onChange={applyFilters} hidden={hidden} />
         {status !== 'ready' || !filtered.length
-          ? <HistoryState status={status} empty={!movements.length} invalid={invalid} onReset={() => applyFilters(emptyFilters)} onRetry={onRetry} onRegister={canRegister ? onRegister : undefined} />
+          ? <HistoryState status={status} loadError={loadError} empty={!movements.length} invalid={invalid} onReset={() => applyFilters(emptyFilters)} onRetry={onRetry} onRegister={canRegister ? onRegister : undefined} />
           : <><TransactionHistory items={visible} accounts={accounts} detected={detected} hidden={hidden} onAction={onAction} />
             <TransactionPagination page={currentPage} pageSize={pageSize} count={filtered.length} onPage={setPage} /></>}
       </section>

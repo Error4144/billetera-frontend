@@ -1,27 +1,15 @@
 import { seedCategories } from '@/features/categories/category-model'
-import { defaultPreferences } from '@/features/settings/preferences-model'
 import { demoProfile } from '@/features/settings/settings-data'
 import type { Account, Movement } from './model'
 import { accountEffect } from '@/features/accounts/account-balances'
 import { DEFAULT_WARNING_THRESHOLD, parseBudgetPeriod } from '@/features/budgets/budget-calculations'
-import { dateInZone, shiftDays } from '@/lib/calendar'
+import { shiftDays } from '@/lib/calendar'
+import { monthAt, today } from './financial-date'
 import type { FinancialCommitment } from '@/features/commitments/commitment-model'
 import type { SavingsGoal, SavingsReservationOperation } from '@/features/savings/savings-model'
 
-let financialTimeZone = defaultPreferences.regional.timeZone
-export let today = dateInZone(new Date(), financialTimeZone)
-export function refreshFinancialDate(timeZone = financialTimeZone) {
-  financialTimeZone = timeZone
-  today = dateInZone(new Date(), financialTimeZone)
-  return today
-}
+export { today, monthAt, refreshFinancialDate } from './financial-date'
 export { shiftDays }
-
-export function monthAt(offset: number) {
-  const instant = new Date(`${today.slice(0, 7)}-01T12:00:00Z`)
-  instant.setUTCMonth(instant.getUTCMonth() + offset)
-  return instant.toISOString().slice(0, 7)
-}
 
 const accountSamples = [
   { id: 'corriente', name: 'Cuenta corriente', description: 'Cuenta principal', type: 'corriente', color: '#10B981', balance: 1_725_600, openedOn: `${monthAt(-24)}-01` },
