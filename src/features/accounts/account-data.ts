@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { accounts, refreshFinancialDate, seedBudgets, seedCommitments, seedMovements, seedReservations, seedSavingsGoals, today } from '@/features/dashboard/mock-data'
+import { accounts, seedBudgets, seedCommitments, seedMovements, seedReservations, seedSavingsGoals } from '@/features/dashboard/mock-data'
+import { refreshFinancialDate, today } from '@/features/dashboard/financial-date'
 import { demoProfile } from '@/features/settings/settings-data'
 import { changeCategory, filterCategories, readCategories, saveCategory, seedCategories, type CategoryFormData } from '@/features/categories/category-model'
 import { cancelCommitment, confirmCommitment, validateCommitment } from '@/features/commitments/commitment-records'
@@ -89,7 +90,7 @@ export interface FinancialRepository {
   changeGoalStatus(id: string, action: LifecycleAction): Promise<FinancialRecords>
 }
 
-const emptyRecords: FinancialRecords = { accounts: [], movements: [], budgets: [], commitments: [], adjustments: [], savingsGoals: [], reservations: [], usedAccountIds: new Set() }
+const emptyRecords: FinancialRecords = { accounts: [], movements: [], budgets: [], commitments: [], adjustments: [], savingsGoals: [], reservations: [], categories: [], usedAccountIds: new Set() }
 const wait = () => new Promise<void>(resolve => setTimeout(resolve, 180))
 
 function rememberAccounts(ids: ReadonlySet<string>, item: MovementDraft) {

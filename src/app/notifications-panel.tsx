@@ -5,10 +5,10 @@ import { Field, Input } from '@/components/ui/field'
 import { identityError, sessionExpired } from './auth-api'
 import { createNotificationsApi, notificationLabels as labels, notificationDescription, type NotificationPage, type NotificationRule } from './notifications-api'
 
-export default function NotificationsPanel({ client, timeZone, onExpired }: { client: ApolloClient; timeZone: string; onExpired: () => Promise<void> }) {
+export default function NotificationsPanel({ client, timeZone, onExpired }: { client: ApolloClient; timeZone: string; onExpired: () => void }) {
   const api = useMemo(() => createNotificationsApi(client), [client])
   const [page, setPage] = useState<NotificationPage>({ items: [], nextCursor: null })
-  const [unread, setUnread] = useState('0')
+  const [unread, setUnread] = useState<string | null>(null)
   const [rules, setRules] = useState<NotificationRule[]>([])
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -16,9 +16,9 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
   const [notice, setNotice] = useState('')
   const sequence = useRef(0)
   const invalidate = useCallback(() => { sequence.current++ }, [])
-  const fail = useCallback(async (failure: unknown) => {
+  const fail = useCallback((failure: unknown) => {
     setError(identityError(failure))
-    if (sessionExpired(failure)) await onExpired()
+    if (sessionExpired(failure)) onExpired()
   }, [onExpired])
   const reload = useCallback(async () => {
     const current = ++sequence.current
@@ -27,7 +27,7 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
       const [result, configuration] = await Promise.all([api.page(unreadOnly), api.rules()])
       if (current !== sequence.current) return
       setPage(result.page); setUnread(result.unread); setRules(configuration)
-    } catch (failure) { if (current === sequence.current) await fail(failure) }
+    } catch (failure) { if (current === sequence.current) fail(failure) }
     finally { if (current === sequence.current) setBusy(false) }
   }, [api, unreadOnly, fail])
   useEffect(() => {
@@ -37,11 +37,11 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
   async function perform(action: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
-    try { await action() } catch (failure) { await fail(failure) } finally { setBusy(false) }
+    try { await action() } catch (failure) { fail(failure) } finally { setBusy(false) }
   }
-  return <section className="panel space-y-5 p-5 sm:p-6 md:col-span-2" aria-labelledby="notifications-title">
+  return <section className="panel min-w-0 space-y-5 p-4 sm:p-6" aria-busy={busy}>
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 id="notifications-title" className="text-lg font-bold">Notificaciones</h2><p className="text-sm text-muted-foreground" aria-live="polite">Sin leer: {unread}</p></div>
+      <div><h1 id="notifications-title" tabIndex={-1} className="text-2xl font-extrabold outline-none">Notificaciones</h1>{unread !== null && <p className="text-sm text-muted-foreground" aria-live="polite">Sin leer: {unread}</p>}</div>
       <Button variant="outline" disabled={busy} onClick={() => { setNotice(''); void reload() }}>Actualizar notificaciones</Button>
     </header>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unreadOnly} disabled={busy} onChange={event => { setUnreadOnly(event.target.checked); setNotice('') }} />Solo no leídas</label>
@@ -62,7 +62,7 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
       setPage(previous => ({ items: [...new Map([...previous.items, ...result.page.items].map(item => [item.id, item])).values()], nextCursor: result.page.nextCursor })); setUnread(result.unread)
     }) }}>Cargar más notificaciones</Button>}
     <div className="space-y-4 border-t pt-5" aria-labelledby="notification-rules-title">
-      <h3 id="notification-rules-title" className="font-bold">Reglas de alertas</h3>
+      <h2 id="notification-rules-title" className="font-bold">Reglas de alertas</h2>
       <p className="text-sm text-muted-foreground">Estos ajustes se aplican a las próximas alertas; los avisos anteriores se conservan.</p>
       <div className="grid gap-4 sm:grid-cols-3">{rules.map(rule => <RuleEditor key={`${rule.type}:${rule.version}`} value={rule} busy={busy} save={value => perform(async () => {
         const updated = await api.update(value); setRules(previous => previous.map(item => item.type === updated.type ? updated : item)); setNotice('Regla guardada.')

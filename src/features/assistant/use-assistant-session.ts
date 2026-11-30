@@ -7,7 +7,7 @@ type Run =
   | { status: 'processing' | 'finished'; request: FinancialAnalysisRequest }
   | { status: 'error'; request: FinancialAnalysisRequest; code: AnalysisFailureCode }
 
-export function useAssistantSession(provider: AssistantProvider, contextVersion: symbol, enabled = true) {
+export function useAssistantSession(provider: AssistantProvider | null, contextVersion: symbol, enabled = true) {
   const [history, setHistory] = useState<FinancialAnalysisHistoryItem[]>([])
   const [consent, setConsent] = useState<FinancialAnalysisConsent>({ preference: 'unset' })
   const [run, setRun] = useState<Run>({ status: 'idle' })
@@ -21,13 +21,13 @@ export function useAssistantSession(provider: AssistantProvider, contextVersion:
   function setPreference(preference: FinancialAnalysisConsent['preference']) {
     if (consent.preference === 'revoked' && preference === 'declined') return
     setConsent({ preference, updatedOn: new Date().toISOString() })
-    if (!mayGenerateAnalysis(enabled, preference, provider.origin) && run.status === 'processing' && gate.cancel()) {
+    if ((!provider || !mayGenerateAnalysis(enabled, preference, provider.origin)) && run.status === 'processing' && gate.cancel()) {
       setRun({ status: 'error', request: run.request, code: 'consent' })
     }
   }
 
   function generate(request: FinancialAnalysisRequest, preference = consent.preference) {
-    if (consent.preference === 'revoked' || !mayGenerateAnalysis(enabled, preference, provider.origin)) {
+    if (!provider || consent.preference === 'revoked' || !mayGenerateAnalysis(enabled, preference, provider.origin)) {
       setRun({ status: 'error', request, code: 'consent' })
       return
     }
@@ -55,6 +55,6 @@ export function useAssistantSession(provider: AssistantProvider, contextVersion:
   }
 
   return { history, contextVersion, consent, setPreference, run, generate, cancel, clearHistory, enabled,
-    blocked: !mayGenerateAnalysis(enabled, consent.preference, provider.origin) && (consent.preference === 'revoked' || !enabled) }
+    blocked: !provider || (!mayGenerateAnalysis(enabled, consent.preference, provider.origin) && (consent.preference === 'revoked' || !enabled)) }
 }
 export type AssistantSession = ReturnType<typeof useAssistantSession>

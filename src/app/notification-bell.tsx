@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApolloClient } from '@apollo/client'
 import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { identityError, sessionExpired } from './auth-api'
 import { createNotificationsApi, notificationDescription, notificationLabels } from './notifications-api'
 
@@ -74,7 +74,7 @@ export default function NotificationBell({ client, hidden, onExpired, onInbox }:
     <PopoverContent align="end" aria-label="Bandeja de notificaciones" className="w-82">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="panel-heading">Notificaciones</h2>
-        <Button size="sm" variant="muted" onClick={onInbox}>Ver todas</Button>
+        <PopoverClose asChild><Button size="sm" variant="muted" onClick={onInbox}>Ver todas</Button></PopoverClose>
       </div>
       {inbox && <p className="mb-2 text-xs text-muted-foreground" aria-live="polite">Sin leer: {unread}</p>}
       {error && <div role="alert" className="mb-2 text-sm">{error} <Button size="sm" variant="ghost" onClick={() => { void refresh() }}>Reintentar</Button></div>}

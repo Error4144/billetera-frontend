@@ -16,7 +16,7 @@ import type { DashboardBudget, DashboardSnapshot } from './use-dashboard'
 
 const percentFormat = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 })
 
-export function SummaryCards({ snapshot, hidden, horizon }: { snapshot: DashboardSnapshot; hidden: boolean; horizon: number }) {
+export function SummaryCards({ snapshot, hidden, horizon, showProjection = true }: { snapshot: DashboardSnapshot; hidden: boolean; horizon: number; showProjection?: boolean }) {
   const cards = [
     { title: 'Saldo actual', amount: snapshot.balance, change: snapshot.balanceVariation, comparison: 'vs. cierre anterior', icon: Wallet, color: 'bg-primary/12 text-emerald-300' },
     { title: 'Ingresos del período', amount: snapshot.income, change: snapshot.incomeVariation, comparison: 'vs. período anterior', icon: ArrowDownLeft, color: 'bg-primary/12 text-emerald-300' },
@@ -25,8 +25,8 @@ export function SummaryCards({ snapshot, hidden, horizon }: { snapshot: Dashboar
   ]
 
   return (
-    <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Saldos del dashboard">
-      {cards.map(({ title, amount, change, comparison, icon: Icon, color, invert }) => {
+    <section className={cn('grid gap-3.5 sm:grid-cols-2', showProjection ? 'lg:grid-cols-4' : 'lg:grid-cols-3')} aria-label="Saldos del dashboard">
+      {(showProjection ? cards : cards.slice(0, 3)).map(({ title, amount, change, comparison, icon: Icon, color, invert }) => {
         const favorable = change !== null && (invert ? change < 0 : change > 0)
         const Trend = change !== null && change < 0 ? TrendingDown : TrendingUp
         const trendColor = change === 0 ? 'bg-accent text-muted-foreground' : favorable ? 'bg-primary/12 text-emerald-300' : 'bg-danger/10 text-red-300'

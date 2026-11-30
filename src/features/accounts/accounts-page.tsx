@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Eye, EyeOff, Plus, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/field'
-import { today } from '@/features/dashboard/mock-data'
+import { today } from '@/features/dashboard/financial-date'
 import { PeriodSelect } from '@/features/dashboard/navigation'
 import type { Period } from '@/features/dashboard/model'
 import { cn, formatMoney } from '@/lib/utils'
@@ -94,7 +94,7 @@ export function AccountsPage({ finance, detected, hidden, onTogglePrivacy, onMov
         </div>
       </div>
       {status === 'loading' && <div className="grid gap-3 sm:grid-cols-2" role="status" aria-label="Cargando cuentas"><div className="panel h-52 animate-pulse bg-accent" /><div className="panel h-52 animate-pulse bg-accent" /></div>}
-      {status === 'error' && <div className="panel flex flex-wrap items-center gap-3 p-4" role="alert"><p>No se pudieron cargar las cuentas.</p><Button variant="outline" onClick={finance.reload}>Reintentar</Button></div>}
+      {status === 'error' && <div className="panel flex flex-wrap items-center gap-3 p-4" role="alert"><div className="min-w-0 break-words"><p>No se pudieron cargar las cuentas.</p>{finance.loadError && <p>{finance.loadError}</p>}</div><Button variant="outline" onClick={finance.reload}>Reintentar</Button></div>}
       {status === 'ready' && (
         <>
           <div className="grid gap-4 min-[1130px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] sm:gap-5">

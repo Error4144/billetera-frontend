@@ -1,4 +1,5 @@
-import { monthAt, shiftDays, today } from '@/features/dashboard/mock-data'
+import { monthAt, today } from '@/features/dashboard/financial-date'
+import { shiftDays } from '@/lib/calendar'
 import type { Account, MicroExpenseStatus, Movement, MovementType } from '@/features/dashboard/model'
 import type { CategoryDisplay } from '@/features/categories/category-model'
 import { downloadCsv } from '@/lib/csv'

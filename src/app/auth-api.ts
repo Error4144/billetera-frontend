@@ -18,7 +18,9 @@ export function createIdentityApi(client: ApolloClient) {
   return {
     async read(): Promise<Identity | null> {
       const { data } = await client.query<{ viewer: UserProfile | null; userPreferences: UserPreferences | null }>({ query: VIEWER, fetchPolicy: 'no-cache' })
-      return data?.viewer && data.userPreferences ? { profile: data.viewer, preferences: data.userPreferences } : null
+      if (data?.viewer === null && data.userPreferences === null) return null
+      if (!data?.viewer || !data.userPreferences) throw new Error('Respuesta de sesión incompleta')
+      return { profile: data.viewer, preferences: data.userPreferences }
     },
     async register(email: string, password: string, displayName: string) {
       await client.mutate({ mutation: REGISTER, variables: { email, password, displayName }, fetchPolicy: 'no-cache' })
