@@ -76,7 +76,7 @@ type DashboardViewProps = {
   integration?: never
 } | {
   demo?: never
-  integration: { renderPage: (page: IdentityPage) => ReactNode; notificationBell: (hidden: boolean, openInbox: () => void) => ReactNode }
+  integration: { renderPage: (page: IdentityPage) => ReactNode; renderAssistant: () => ReactNode; notificationBell: (hidden: boolean, openInbox: () => void) => ReactNode }
 })
 
 export function DashboardView({ financialRepository, preferences, profile, demo, integration }: DashboardViewProps) {
@@ -273,10 +273,7 @@ export function DashboardView({ financialRepository, preferences, profile, demo,
         {page === 'salud' && healthRepository && health && <Suspense fallback={<p role="status" className="p-5 text-sm text-muted-foreground">Cargando Salud financiera…</p>}>
           <FinancialHealthPage key={initialHealthReduction} data={health} repository={healthRepository} period={healthPeriod} hidden={hidden} initialReduction={initialHealthReduction} onPeriod={setHealthPeriod} onPrivacy={togglePrivacy} onRetry={reload} />
         </Suspense>}
-        {page === 'asistente' && integration && <main id="asistente" className="dashboard-anchor mx-auto max-w-[1600px] px-4 pt-5 pb-8 sm:px-7 sm:pt-7 2xl:px-9" aria-labelledby="assistant-title">
-          <h1 id="assistant-title" tabIndex={-1} className="font-display text-2xl font-extrabold outline-none">Asistente</h1>
-          <p className="panel mt-4 p-4 text-sm text-muted-foreground">La integración del asistente está pendiente.</p>
-        </main>}
+        {page === 'asistente' && integration?.renderAssistant()}
         {page === 'asistente' && demo && <Suspense fallback={<main className="mx-auto max-w-[1600px] p-5" aria-busy="true"><p role="status" className="text-sm text-muted-foreground">Cargando Asistente financiero…</p></main>}>
           <FinancialAssistantPage context={analysisContext} session={assistant} selected={params.get('informe')} hidden={hidden} onPrivacy={togglePrivacy} onRegister={openRegister} />
         </Suspense>}

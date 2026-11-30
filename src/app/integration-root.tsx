@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
 import NotificationsPanel from './notifications-panel'
 import NotificationBell from './notification-bell'
+import AssistantPanel from './assistant-panel'
 import { DashboardView } from '@/features/dashboard/dashboard'
 import { createFinanceRepository } from './finance-api'
 import { integrationPreferences } from './integration-sources'
@@ -89,6 +90,7 @@ function IdentitySession({ client, onClose, initialNotice }: { client: ApolloCli
     return <DashboardView key={timeZone} financialRepository={finance} preferences={preferences} profile={profile}
       integration={{
         notificationBell: (hidden, openInbox) => <NotificationBell client={client} hidden={hidden} onExpired={onSessionExpired} onInbox={openInbox} />,
+        renderAssistant: () => <AssistantPanel client={client} onExpired={onSessionExpired} />,
         renderPage: page => page === 'notificaciones' ? (
           <main id="notificaciones" className="dashboard-anchor mx-auto w-full max-w-4xl px-4 py-5 sm:px-7 sm:py-7" aria-labelledby="notifications-title">
             <NotificationsPanel client={client} timeZone={account.preferences.timeZone} onExpired={onSessionExpired} />
