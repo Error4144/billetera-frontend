@@ -15,7 +15,7 @@ export function MoneyInput({ hidden, type = 'text', inputMode = 'numeric', ...pr
 export function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
     <span className="relative block min-w-0">
-      <select className={cn(control, 'appearance-none pr-9', className)} {...props} />
+      <select className={cn(control, 'min-w-0 max-w-full appearance-none pr-9', className)} {...props} />
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
     </span>
   )
