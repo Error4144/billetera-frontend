@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, Eye, EyeOff, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/utils'
@@ -69,7 +69,9 @@ function formatPeriod(period: Period, asOf: string) {
   return `${first} – ${date}`
 }
 
-export function Dashboard({ session, sources, onLogout }: { session: SecuritySettings; sources: DashboardSources; onLogout: () => void }) {
+export function Dashboard({ session, sources, onLogout, notificationBell }: {
+  session: SecuritySettings; sources: DashboardSources; onLogout: () => void; notificationBell?: (hidden: boolean) => ReactNode
+}) {
   const settings = useSettingsSession(sources.settings, sources.settingsSnapshot)
   const { preferences } = settings
   const { regional, financial, appearance, detection: criteria } = preferences
@@ -103,7 +105,7 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
   const healthRepository = useMemo(() => sources.health(records, asOf, criteria, regional.timeZone), [sources, records, asOf, criteria, regional.timeZone])
   const currentHealth = useMemo(() => loadHealth(healthRepository, 'month', status), [healthRepository, status])
   const health = useMemo(() => healthPeriod === 'month' ? currentHealth : loadHealth(healthRepository, healthPeriod, status), [currentHealth, healthRepository, healthPeriod, status])
-  const alerts = sources.notifications(records, snapshot, currentHealth, asOf, regional.timeZone, settings.notifications)
+  const alerts = notificationBell ? [] : sources.notifications(records, snapshot, currentHealth, asOf, regional.timeZone, settings.notifications)
   const [route, query] = hash.split('?', 2)
   const page: ApplicationPage = isApplicationPage(route) ? route : 'dashboard'
   const heading = { dashboard: 'dashboard-title', movimientos: 'movements-title', cuentas: 'accounts-title', presupuestos: 'budgets-title', compromisos: 'commitments-title', hormiga: 'micro-expenses-title', metas: 'savings-title', salud: 'financial-health-title', asistente: 'assistant-title', configuracion: 'settings-title' }[page]
@@ -240,7 +242,7 @@ export function Dashboard({ session, sources, onLogout }: { session: SecuritySet
       <a href={`#${heading}`} onClick={event => { event.preventDefault(); document.getElementById(heading)?.focus() }} className="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Saltar al contenido</a>
       <Sidebar active={page} onNavigate={navigate} compact={appearance.compactSidebar} />
       <div className="min-w-0 lg:ml-[var(--sidebar-width)]">
-        <Header active={page} onNavigate={navigate} period={period} onPeriod={setPeriod} onRegister={() => openRegister()} page={page} ready={canRegister} alerts={alerts} profile={settings.profile} hidden={hidden} />
+        <Header active={page} onNavigate={navigate} period={period} onPeriod={setPeriod} onRegister={() => openRegister()} page={page} ready={canRegister} alerts={alerts} profile={settings.profile} hidden={hidden} notificationBell={notificationBell?.(hidden)} />
         {page === 'cuentas' && <AccountsPage finance={finance} detected={detected} hidden={hidden} initialAccountId={params.get('cuenta') ?? undefined} onClearInitial={() => clearDetail('cuentas')} onTogglePrivacy={togglePrivacy} onMovement={openRegister} onHistory={id => { window.location.hash = `movimientos?cuenta=${encodeURIComponent(id)}` }} onToast={setAnnouncement} />}
         {page === 'presupuestos' && <BudgetsPage defaultWarning={financial.budgetWarning} finance={finance} detected={detected} today={asOf} hidden={hidden} query={query} onClearInitial={() => clearDetail('presupuestos')} onTogglePrivacy={togglePrivacy} onHistory={(category, from, to) => { window.location.hash = `movimientos?${new URLSearchParams({ categoria: category, desde: from, hasta: to, tipo: 'gasto' })}` }} onToast={setAnnouncement} />}
         {page === 'compromisos' && <CommitmentsPage defaultHorizon={financial.horizon} minimumFree={financial.minimumFree} finance={finance} today={asOf} hidden={hidden} initialId={params.get('compromiso')} onClearInitial={() => clearDetail('compromisos')} onTogglePrivacy={togglePrivacy} onMovement={id => { lastFocus.current = null; window.location.hash = `movimientos?movimiento=${encodeURIComponent(id)}` }} onToast={setAnnouncement} />}

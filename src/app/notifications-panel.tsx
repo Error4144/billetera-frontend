@@ -3,14 +3,7 @@ import type { ApolloClient } from '@apollo/client'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
 import { identityError, sessionExpired } from './auth-api'
-import { createNotificationsApi, type NotificationItem, type NotificationPage, type NotificationRule, type NotificationType } from './notifications-api'
-
-const labels: Record<NotificationType, string> = { PRESUPUESTO_UMBRAL: 'Umbral de presupuesto', VENCIMIENTO_PROXIMO: 'Vencimiento próximo', PAGO_VENCIDO: 'Pago vencido' }
-function description(item: NotificationItem) {
-  if (item.budget) return `Tu presupuesto de ${item.budget.period} alcanzó el ${item.budget.warningPercentage} % de su límite.`
-  if (item.commitment) return `${item.commitment.commitmentType === 'PAGO' ? 'Pago' : 'Cobro'} con vencimiento el ${item.commitment.dueDate}.`
-  return labels[item.type]
-}
+import { createNotificationsApi, notificationLabels as labels, notificationDescription, type NotificationPage, type NotificationRule } from './notifications-api'
 
 export default function NotificationsPanel({ client, timeZone, onExpired }: { client: ApolloClient; timeZone: string; onExpired: () => Promise<void> }) {
   const api = useMemo(() => createNotificationsApi(client), [client])
@@ -59,7 +52,7 @@ export default function NotificationsPanel({ client, timeZone, onExpired }: { cl
     <ul className="space-y-3" aria-label="Bandeja de notificaciones">
       {page.items.map(item => <li key={item.id} className="rounded-xl border p-4" data-notification-id={item.id}>
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{labels[item.type]}</h3><span className="text-xs text-muted-foreground">{item.readAt ? 'Leída' : 'Sin leer'}</span></div>
-        <p className="mt-1 text-sm">{description(item)}</p>
+        <p className="mt-1 text-sm">{notificationDescription(item)}</p>
         <time className="mt-1 block text-xs text-muted-foreground" dateTime={item.createdAt}>{new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(item.createdAt))}</time>
         {!item.readAt && <Button className="mt-3" variant="outline" disabled={busy} onClick={() => { void perform(async () => { await api.read(item.id); await reload(); setNotice('Notificación marcada como leída.') }) }}>Marcar como leída</Button>}
       </li>)}

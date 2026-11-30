@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Activity, ArrowLeftRight, Bell, CalendarDays, ChartNoAxesCombined, CircleDollarSign,
   Coffee, LayoutGrid, Menu, PiggyBank, Plus, Settings, Sparkles, Wallet,
@@ -163,8 +163,8 @@ export function RegisterButton({ onClick, className, disabled }: { onClick: () =
 
 export const pageTitles: Record<ApplicationPage, string> = { dashboard: 'Dashboard', movimientos: 'Movimientos', cuentas: 'Mis cuentas', presupuestos: 'Presupuestos', compromisos: 'Cobros y pagos', hormiga: 'Gastos hormiga', metas: 'Metas de ahorro', salud: 'Salud financiera', asistente: 'Asistente financiero', configuracion: 'Configuración' }
 
-export function Header({ active, onNavigate, period, onPeriod, onRegister, page, ready, alerts, profile, hidden }: NavigationProps & {
-  period: Period; onPeriod: (period: Period) => void; onRegister: () => void; page: ApplicationPage; ready: boolean; alerts: AppNotification[]; profile: UserProfile; hidden: boolean;
+export function Header({ active, onNavigate, period, onPeriod, onRegister, page, ready, alerts, profile, hidden, notificationBell }: NavigationProps & {
+  period: Period; onPeriod: (period: Period) => void; onRegister: () => void; page: ApplicationPage; ready: boolean; alerts: AppNotification[]; profile: UserProfile; hidden: boolean; notificationBell?: ReactNode
 }) {
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-md">
@@ -175,7 +175,7 @@ export function Header({ active, onNavigate, period, onPeriod, onRegister, page,
         </div>
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
           {page === 'dashboard' && <div className="hidden sm:block"><PeriodSelect period={period} onChange={onPeriod} /></div>}
-          <Notifications onNavigate={onNavigate} alerts={alerts} hidden={hidden} />
+          {notificationBell ?? <Notifications onNavigate={onNavigate} alerts={alerts} hidden={hidden} />}
           <Button variant="muted" size="icon" aria-label={`Preferencias de ${profile.name}`} title={profile.name} onClick={() => onNavigate('configuracion')} className="size-9 rounded-full border border-primary/20 text-xs font-bold">
             {initialsFor(profile.name)}
           </Button>

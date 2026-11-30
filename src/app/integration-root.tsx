@@ -6,6 +6,7 @@ import { createIdentityApi, identityError, sessionExpired, type Identity } from 
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/field'
 import NotificationsPanel from './notifications-panel'
+import NotificationBell from './notification-bell'
 import { Dashboard } from '@/features/dashboard/dashboard'
 import { createIntegrationSources } from './integration-sources'
 
@@ -81,7 +82,9 @@ function IdentitySession({ client, onClose, initialNotice }: { client: ApolloCli
       <nav aria-label="Secciones de la cuenta" className="flex flex-wrap items-center justify-end gap-2 border-b border-border px-4 py-2">
         <Button variant="ghost" onClick={() => setView('cuenta')}>Mi cuenta y avisos</Button>
       </nav>
-      <Dashboard session={{ provider: 'demo', signedInAt }} sources={sources} onLogout={() => { void perform(async () => { await api.logout(); await onClose() }) }} />
+      <Dashboard session={{ provider: 'demo', signedInAt }} sources={sources}
+        notificationBell={hidden => <NotificationBell client={client} hidden={hidden} onExpired={onSessionExpired} onInbox={() => setView('cuenta')} />}
+        onLogout={() => { void perform(async () => { await api.logout(); await onClose() }) }} />
     </>
   }
   return <main className="mx-auto flex min-h-svh w-full max-w-4xl flex-col justify-center gap-5 px-4 py-10" aria-labelledby="identity-title">

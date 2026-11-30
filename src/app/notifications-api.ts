@@ -8,6 +8,19 @@ export interface NotificationItem {
 }
 export interface NotificationRule { type: NotificationType; enabled: boolean; version: string; updatedAt: string | null; warningPercentage: number | null; daysAhead: number | null }
 export interface NotificationPage { items: NotificationItem[]; nextCursor: string | null }
+
+export const notificationLabels: Record<NotificationType, string> = {
+  PRESUPUESTO_UMBRAL: 'Umbral de presupuesto',
+  VENCIMIENTO_PROXIMO: 'Vencimiento próximo',
+  PAGO_VENCIDO: 'Pago vencido',
+}
+
+export function notificationDescription(item: NotificationItem) {
+  if (item.budget) return `Tu presupuesto de ${item.budget.period} alcanzó el ${item.budget.warningPercentage} % de su límite.`
+  if (item.commitment) return `${item.commitment.commitmentType === 'PAGO' ? 'Pago' : 'Cobro'} con vencimiento el ${item.commitment.dueDate}.`
+  return notificationLabels[item.type]
+}
+
 const fields = 'id type createdAt readAt budget { budgetId period warningPercentage } commitment { commitmentId dueDate commitmentType }'
 const ruleFields = 'type enabled version updatedAt warningPercentage daysAhead'
 const PAGE = gql`query Notifications($cursor: String, $unreadOnly: Boolean!) { notifications(pageSize: 10, cursor: $cursor, unreadOnly: $unreadOnly) { items { ${fields} } nextCursor } unreadNotificationCount }`
